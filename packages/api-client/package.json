@@ -1,0 +1,12 @@
+{
+  "name": "@pineflow/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "generate": "openapi-typescript http://localhost:8000/openapi.json -o src/openapi.d.ts"
+  },
+  "devDependencies": { "openapi-typescript": "^7.13.0", "typescript": "~6.0.3" }
+}
