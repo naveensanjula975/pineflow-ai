@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "deployment_id": "11111111-1111-4111-8111-111111111111",
+  "strategy_version_id": "22222222-2222-4222-8222-222222222222",
+  "event_id": "EXIT_LONG-1798457400000",
+  "symbol": "BINANCE:BTCUSDT",
+  "action": "EXIT_LONG",
+  "order_type": "MARKET",
+  "signal_price": "96200.00",
+  "signal_time": "2026-12-28T11:30:00Z"
+}

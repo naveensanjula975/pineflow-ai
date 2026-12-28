@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PineFlow AI signal, schema version 1",
+  "description": "Send either the nested TradingView shape (signal) or the flat shape (event_id and action).",
+  "type": "object",
+  "required": ["schema_version", "deployment_id", "strategy_version_id", "symbol", "signal_price", "signal_time"],
+  "oneOf": [{ "required": ["signal"] }, { "required": ["event_id", "action"], "not": { "required": ["signal"] } }],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "deployment_id": { "type": "string", "format": "uuid" },
+    "strategy_version_id": { "type": "string", "format": "uuid" },
+    "symbol": { "type": "string", "examples": ["BINANCE:BTCUSDT"] },
+    "signal_price": { "$ref": "#/$defs/decimal", "description": "Reference price. Never treated as an executable price." },
+    "signal_time": { "type": "string", "format": "date-time", "description": "Must include a timezone." },
+    "event_id": { "$ref": "#/$defs/eventId" },
+    "action": { "$ref": "#/$defs/action" },
+    "order_type": { "enum": ["MARKET", "LIMIT"], "default": "MARKET", "description": "LIMIT is for entries only and needs limit_price." },
+    "limit_price": { "$ref": "#/$defs/decimal" },
+    "quantity": { "$ref": "#/$defs/decimal", "description": "Overrides the deployment's position size. Risk limits still apply." },
+    "reason": { "type": "string" },
+    "signal": {
+      "type": "object",
+      "required": ["action", "event_key"],
+      "properties": {
+        "action": { "$ref": "#/$defs/action" },
+        "event_key": { "$ref": "#/$defs/eventId" },
+        "reason": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "decimal": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" },
+    "eventId": { "type": "string", "pattern": "^[A-Za-z0-9._:\\-]{1,120}$" },
+    "action": { "enum": ["ENTER_LONG", "ENTER_SHORT", "EXIT_LONG", "EXIT_SHORT"] }
+  }
+}

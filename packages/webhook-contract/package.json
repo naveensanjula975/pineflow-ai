@@ -1,0 +1,7 @@
+{
+  "name": "@pineflow/webhook-contract",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JSON Schema for signals sent to PineFlow AI. The backend's modules/webhooks/domain.py enforces it.",
+  "exports": "./signal.schema.json"
+}
