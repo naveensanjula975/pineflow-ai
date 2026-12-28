@@ -1,0 +1,54 @@
+# Local development. Only Docker is required: docker compose up --build
+x-api: &api
+  build: { context: apps/api, args: { INSTALL_DEV: "true" } }
+  env_file: .env
+  environment: &api-env
+    DATABASE_URL: postgresql+asyncpg://pineflow_app:pineflow_dev@postgres:5432/pineflow
+    REDIS_URL: redis://redis:6379/0
+    TEST_DATABASE_URL: postgresql+asyncpg://pineflow_app:pineflow_dev@postgres:5432/pineflow_test
+    TEST_REDIS_URL: redis://redis:6379/15
+  volumes: ["./apps/api:/app", "./examples:/examples:ro"]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: postgres_dev }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # The app database exists only after the init script has finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pineflow_app", "-d", "pineflow"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+  migrate:
+    <<: *api
+    command: alembic upgrade head
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    <<: *api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --reload
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+  worker:
+    <<: *api
+    command: celery -A app.workers.celery_app worker --concurrency 2 --loglevel INFO
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+  scheduler:
+    <<: *api
+    command: celery -A app.workers.celery_app beat --schedule /tmp/celerybeat-schedule --loglevel INFO
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile, target: dev }
+    env_file: .env
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["./apps/web:/repo/apps/web", "./packages:/repo/packages", "/repo/apps/web/node_modules", "/repo/apps/web/.next", "/repo/packages/api-client/node_modules"]
+    depends_on: [api]
+
+volumes:
+  postgres-data:
