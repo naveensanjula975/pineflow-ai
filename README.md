@@ -14,7 +14,7 @@ and full signal logs.
 
 First release, not yet run as a whole. The trading, risk, webhook, Pine and analytics logic has been
 tested on its own. The database, API, worker, browser and Docker parts are written but had not been run when
-this file was written. See [TASKS.md](TASKS.md) for what is verified, what is not and what is missing.
+this file was written.
 
 ## Start it
 
@@ -39,7 +39,8 @@ For an account that already has a few simulated trades, run `make seed` and sign
 4. Choose **Test signal** and send `Enter long`, then `Exit long` at another price.
 5. Look at Positions, Trade History, Dashboard and Webhook Logs.
 
-To connect a real TradingView alert, see [docs/TRADINGVIEW_SETUP.md](docs/TRADINGVIEW_SETUP.md).
+To connect a real TradingView alert, the API needs a public HTTPS address: set `WEBHOOK_PUBLIC_BASE_URL`.
+The deployment dialog then lists the steps.
 
 ## AI provider
 
@@ -83,11 +84,3 @@ packages/api-client         Typed API client shared with the web app
 packages/webhook-contract   JSON Schema of a signal
 examples                    Pine scripts, webhook payloads, a backtest CSV
 ```
-
-## Documentation
-
-[Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [API](docs/API.md) ·
-[Security](docs/SECURITY.md) · [TradingView setup](docs/TRADINGVIEW_SETUP.md) ·
-[Paper trading](docs/PAPER_TRADING.md) · [Brokers](docs/BROKER_INTEGRATION.md) ·
-[Deployment](docs/DEPLOYMENT.md) · [Roadmap](docs/ROADMAP.md) ·
-[Implementation plan](IMPLEMENTATION_PLAN.md) · [Changelog](CHANGELOG.md)
