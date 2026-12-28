@@ -1,0 +1,7 @@
+Trade #,Type,Date/Time,Signal,Price USDT,Contracts,Profit USDT
+1,Entry long,2026-01-05 10:15,Long,100.00,10,
+1,Exit long,2026-01-05 14:30,Long exit,105.00,10,48.00
+2,Entry long,2026-01-06 09:00,Long,110.00,10,
+2,Exit long,2026-01-06 11:45,Long exit,107.80,10,-24.20
+3,Entry long,2026-01-07 08:30,Long,108.00,10,
+3,Exit long,2026-01-07 16:00,Rule exit,110.00,10,17.80
