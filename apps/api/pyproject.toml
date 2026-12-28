@@ -1,0 +1,63 @@
+[project]
+name = "pineflow-api"
+version = "0.1.0"
+description = "PineFlow AI backend"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.169,<0.170",
+  "uvicorn[standard]>=0.58,<0.59",
+  "pydantic>=2.14,<3",
+  "pydantic-settings>=2.16,<3",
+  "email-validator>=2.4,<3",
+  "python-multipart>=0.0.20,<0.1",
+  "sqlalchemy[asyncio]>=2.1,<2.2",
+  "asyncpg>=0.32,<0.33",
+  "alembic>=1.20,<2",
+  "redis>=8.2,<9",
+  "celery[redis]>=5.7,<5.8",
+  "httpx>=0.29,<0.30",
+  "anthropic>=2.25,<3",
+  "pyjwt[crypto]>=2.15,<3",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.5,<2",
+  "ruff>=0.17,<0.18",
+  "mypy>=2.5,<3",
+  "celery-types>=0.26,<1",
+  "pip-audit>=2.10,<3",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "DTZ", "RUF"]
+# E501: ruff format owns wrapping. UP017/UP042: domain modules avoid 3.11-only names on purpose.
+# B008: FastAPI declares dependencies in defaults. S101: asserts narrow types.
+ignore = ["E501", "UP017", "UP042", "B008", "S101", "RUF001", "RUF002"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "DTZ"]
+"app/modules/backtesting/domain.py" = ["DTZ007"] # TradingView exports carry no timezone.
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app"]
+disallow_any_generics = false
