@@ -6,16 +6,6 @@ PineFlow AI turns a plain-language trading idea into a structured specification 
 strategy, then runs TradingView alerts through a paper-trading simulator with risk limits, versioning
 and full signal logs.
 
-> Paper trading only. This release has no live or testnet broker connection, and the API refuses to
-> start if live trading is enabled. Nothing here is financial advice, and simulated or historical
-> results do not predict future ones.
-
-## Status
-
-First release, not yet run as a whole. The trading, risk, webhook, Pine and analytics logic has been
-tested on its own. The database, API, worker, browser and Docker parts are written but had not been run when
-this file was written.
-
 ## Start it
 
 You need Docker with Compose, and nothing else.
