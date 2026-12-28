@@ -1,0 +1,11 @@
+{
+  "name": "pineflow-ai",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": { "node": ">=22.22.2" },
+  "scripts": {
+    "format": "prettier --write \"apps/web/**/*.{ts,tsx,css,mjs}\" \"packages/**/*.{ts,json}\""
+  },
+  "devDependencies": { "prettier": "^3.10.3" },
+  "prettier": { "printWidth": 110 }
+}
