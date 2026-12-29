@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -114,7 +114,7 @@ Mode = Literal["PAPER", "TESTNET", "LIVE"]
 
 def _joined(
     model: type[Order] | type[Trade], tenant: Tenant, strategy_id: UUID | None, mode: Mode | None
-) -> Select:
+) -> Select[Any, str, str]:
     query = (
         select(model, Strategy.name, StrategyDeployment.mode)
         .join(StrategyDeployment, StrategyDeployment.id == model.deployment_id)
@@ -199,7 +199,7 @@ async def list_positions(
         state = PositionState(Direction(position.direction), position.quantity, position.entry_price)
         result.append(
             PositionOut(
-                **_fields(  # type: ignore[arg-type]
+                **_fields(
                     PositionOut,
                     position,
                     strategy_id=strategy.id,
@@ -265,7 +265,7 @@ async def list_orders(
     rows, total = await paginate(session, query.order_by(Order.created_at.desc()), page)
     return Page(
         items=[OrderOut(**_fields(OrderOut, o, strategy_name=n, mode=m)) for o, n, m in rows], total=total
-    )  # type: ignore[arg-type]
+    )
 
 
 @router.post("/orders/{order_id}/cancel", status_code=204)
@@ -301,4 +301,4 @@ async def list_trades(
     rows, total = await paginate(session, query.order_by(Trade.closed_at.desc()), page)
     return Page(
         items=[TradeOut(**_fields(TradeOut, t, strategy_name=n, mode=m)) for t, n, m in rows], total=total
-    )  # type: ignore[arg-type]
+    )
