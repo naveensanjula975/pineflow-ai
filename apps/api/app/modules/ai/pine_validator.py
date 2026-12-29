@@ -207,11 +207,11 @@ def validate_pine(source: str) -> list[Finding]:
         )
 
     for match in re.finditer(r"(?<![\w.])request\.security\s*\(", masked):
-        arguments = _split_arguments(_call_arguments(masked, match.end() - 1))
-        lookahead = any("lookahead_on" in argument for argument in arguments)
+        parts = _split_arguments(_call_arguments(masked, match.end() - 1))
+        lookahead = any("lookahead_on" in part for part in parts)
         expression = next(
-            (a.split("=", 1)[1] for a in arguments if re.match(r"expression\s*=", a)),
-            arguments[2] if len(arguments) > 2 else "",
+            (a.split("=", 1)[1] for a in parts if re.match(r"expression\s*=", a)),
+            parts[2] if len(parts) > 2 else "",
         ).strip()
         if expression.startswith("["):
             offset = all(
