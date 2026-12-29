@@ -3,7 +3,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from redis.asyncio import Redis
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import Select, and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -35,7 +35,7 @@ MAX_ATTEMPTS = 6
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def _next_due():  # type: ignore[no-untyped-def]
+def _next_due() -> Select[OutboxEvent]:
     earlier = aliased(OutboxEvent)
     blocked = exists().where(
         earlier.ordering_key == OutboxEvent.ordering_key,
