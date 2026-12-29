@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
 from app.core.errors import AppError, not_found
 from app.core.pagination import Page, PageParams, paginate
@@ -42,7 +42,7 @@ class BacktestDetail(BacktestOut):
     equity_curve: list[CurvePoint]
 
 
-def _query(tenant: Tenant):  # type: ignore[no-untyped-def]
+def _query(tenant: Tenant) -> Select[BacktestRun, UUID, str, int]:
     return (
         select(BacktestRun, Strategy.id, Strategy.name, StrategyVersion.version_number)
         .join(StrategyVersion, StrategyVersion.id == BacktestRun.strategy_version_id)
