@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, BackgroundTasks, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
-from sqlalchemy import or_, select
+from sqlalchemy import Select, or_, select
 
 from app.core.config import get_settings
 from app.core.errors import AppError, not_found
@@ -131,7 +131,7 @@ async def send_test_signal(
     return ReceiptResponse(status=receipt.status, event_id=receipt.event_id, error_code=receipt.error_code)
 
 
-def _events_query(tenant: Tenant):  # type: ignore[no-untyped-def]
+def _events_query(tenant: Tenant) -> Select[WebhookEvent, str, int]:
     return (
         select(WebhookEvent, Strategy.name, StrategyVersion.version_number)
         .join(StrategyDeployment, StrategyDeployment.id == WebhookEvent.deployment_id)
