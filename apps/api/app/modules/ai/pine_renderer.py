@@ -212,7 +212,7 @@ strategy(
             self.inputs.append(f'{p[parameter]} = {function}({value}, "{title}"{minimum}, group = "{kind} ({name})")')
 
         names = [variable] if kind not in OUTPUTS else [f"{variable}_{output}" for output in OUTPUTS[kind]]
-        for output, reference in zip(outputs_for(kind), names):
+        for output, reference in zip(outputs_for(kind), names, strict=True):
             self.references[(name, output)] = reference
 
         single = {
@@ -271,7 +271,7 @@ strategy(
                 f"{top} = math.max({variable}_a, {variable}_b)",
             ]
         if kind in _OVERLAY:
-            for output, reference in zip(outputs_for(kind), names):
+            for output, reference in zip(outputs_for(kind), names, strict=True):
                 label = f"{kind} {name}" + ("" if output == "value" else f" {output}")
                 self.plots.append(f'plot({reference}, "{label}", color = {color})')
         elif kind == "SUPERTREND":
