@@ -75,9 +75,9 @@ def parse_trades_csv(content: str) -> ImportedBacktest:
     headers = [header for header in (reader.fieldnames or []) if header]
     columns: dict[str, str] = {}
     for key, pattern in _COLUMNS.items():
-        match = next((h for h in headers if re.match(pattern, h.strip().lower())), None)
-        if match:
-            columns[key] = match
+        header = next((h for h in headers if re.match(pattern, h.strip().lower())), None)
+        if header:
+            columns[key] = header
     missing = sorted(set(_COLUMNS) - set(columns))
     if missing:
         raise UnsupportedCsv(
