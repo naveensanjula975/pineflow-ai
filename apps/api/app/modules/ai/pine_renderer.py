@@ -8,6 +8,7 @@ the regression library a reproducible source. Anything it cannot express raises
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from decimal import Decimal
 
 ALERT_HELPER = """// Builds the JSON that PineFlow AI reads through {{strategy.order.alert_message}}.
@@ -226,7 +227,7 @@ strategy(
         for output, reference in zip(outputs_for(kind), names, strict=True):
             self.references[(name, output)] = reference
 
-        single = {
+        single: dict[str, Callable[[], str]] = {
             "EMA": lambda: f"ta.ema(close, {p['length']})",
             "SMA": lambda: f"ta.sma(close, {p['length']})",
             "RSI": lambda: f"ta.rsi(close, {p['length']})",
@@ -303,7 +304,7 @@ strategy(
         if kind == "PRICE":
             if operand.get("price") not in _PRICES:
                 raise UnsupportedSpecification("Price operands must be open, high, low or close")
-            return operand["price"]
+            return str(operand["price"])
         key = (operand.get("indicator_id"), operand.get("output") or "value")
         if key not in self.references:
             raise UnsupportedSpecification(f"Rule refers to unknown indicator output {key[0]}.{key[1]}")
