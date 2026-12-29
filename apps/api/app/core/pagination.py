@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Annotated, Any, Generic, TypeVar
+from typing import Annotated, Generic, TypeVar
 
 from fastapi import Depends, Query
 from pydantic import BaseModel
@@ -24,9 +24,9 @@ class PageQuery:
 PageParams = Annotated[PageQuery, Depends()]
 
 
-async def paginate(
-    session: AsyncSession, query: Select[Any], page: PageQuery
-) -> tuple[Sequence[Row[Any]], int]:
+async def paginate[*Ts](
+    session: AsyncSession, query: Select[*Ts], page: PageQuery
+) -> tuple[Sequence[Row[*Ts]], int]:
     total = await session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
     rows = (await session.execute(query.limit(page.limit).offset(page.offset))).all()
     return rows, total or 0
