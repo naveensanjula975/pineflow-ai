@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, Protocol, TypeVar
+from typing import Any, ClassVar, Protocol, TypeVar
 
 import anthropic
 from pydantic import BaseModel, ValidationError
@@ -87,7 +87,7 @@ def _first_message(error: ValidationError) -> str:
 class AnthropicProvider:
     name = "anthropic"
     # Claude re-runs a request on another model if a safety classifier declines it.
-    _FALLBACK: dict[str, Any] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    _FALLBACK: ClassVar[dict[str, Any]] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
     def __init__(self, settings: Settings) -> None:
         assert settings.anthropic_api_key
