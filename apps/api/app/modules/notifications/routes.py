@@ -36,11 +36,13 @@ async def list_notifications(
         query = query.where(Notification.read_at.is_(None))
     rows, total = await paginate(session, query.order_by(Notification.created_at.desc()), page)
     unread = await session.scalar(
-        select(func.count()).select_from(Notification).where(
-            Notification.workspace_id == tenant.workspace_id, Notification.read_at.is_(None)
-        )
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.workspace_id == tenant.workspace_id, Notification.read_at.is_(None))
     )
-    return NotificationPage(items=[NotificationOut.model_validate(row[0]) for row in rows], total=total, unread=unread or 0)
+    return NotificationPage(
+        items=[NotificationOut.model_validate(row[0]) for row in rows], total=total, unread=unread or 0
+    )
 
 
 @router.post("/read-all", status_code=204)

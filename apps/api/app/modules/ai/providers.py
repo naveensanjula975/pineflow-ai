@@ -71,7 +71,9 @@ class MockProvider:
             source = render_pine(specification.model_dump(mode="json"))
         except UnsupportedSpecification as error:
             raise AppError("SPECIFICATION_INCOMPLETE", str(error), 422) from error
-        return PineGeneration(pine_script=source, change_summary="Generated from the specification by the rule-based mock")
+        return PineGeneration(
+            pine_script=source, change_summary="Generated from the specification by the rule-based mock"
+        )
 
     async def fix_pine(
         self, specification: StrategySpecification, source: str, errors: str, usage: Usage
@@ -87,14 +89,19 @@ def _first_message(error: ValidationError) -> str:
 class AnthropicProvider:
     name = "anthropic"
     # Claude re-runs a request on another model if a safety classifier declines it.
-    _FALLBACK: ClassVar[dict[str, Any]] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    _FALLBACK: ClassVar[dict[str, Any]] = {
+        "betas": ["server-side-fallback-2026-07-01"],
+        "fallbacks": "default",
+    }
 
     def __init__(self, settings: Settings) -> None:
         assert settings.anthropic_api_key
         self.model = settings.anthropic_model
         # The SDK retries rate limits, connection errors and 5xx responses with exponential backoff.
         self.client = anthropic.AsyncAnthropic(
-            api_key=settings.anthropic_api_key.get_secret_value(), timeout=settings.ai_timeout_seconds, max_retries=2
+            api_key=settings.anthropic_api_key.get_secret_value(),
+            timeout=settings.ai_timeout_seconds,
+            max_retries=2,
         )
 
     async def stream_chat(self, turns: list[Turn], usage: Usage) -> AsyncIterator[str]:
@@ -117,7 +124,12 @@ class AnthropicProvider:
             raise AppError("AI_DECLINED", "The AI declined this request. Try rephrasing it.", 422)
 
     async def _structured(
-        self, output: type[ModelT], system: str, content: list[dict[str, Any]] | str, usage: Usage, max_tokens: int
+        self,
+        output: type[ModelT],
+        system: str,
+        content: list[dict[str, Any]] | str,
+        usage: Usage,
+        max_tokens: int,
     ) -> ModelT:
         messages = content if isinstance(content, list) else [{"role": "user", "content": content}]
         problem = ""
@@ -143,8 +155,12 @@ class AnthropicProvider:
             if message.stop_reason == "end_turn" and message.parsed_output is not None:
                 return message.parsed_output
             problem = f"it ended with {message.stop_reason}"
-        logger.warning("structured output rejected", extra={"fields": {"output": output.__name__, "problem": problem}})
-        raise AppError("AI_INVALID_OUTPUT", "The AI returned an unusable answer. Try again or add detail.", 502)
+        logger.warning(
+            "structured output rejected", extra={"fields": {"output": output.__name__, "problem": problem}}
+        )
+        raise AppError(
+            "AI_INVALID_OUTPUT", "The AI returned an unusable answer. Try again or add detail.", 502
+        )
 
     async def extract_specification(self, turns: list[Turn], usage: Usage) -> StrategySpecification:
         messages = [{"role": role, "content": text} for role, text in turns]
@@ -167,7 +183,9 @@ class AnthropicProvider:
 def _record(usage: Usage, message: Any) -> None:
     counts = message.usage
     usage.input_tokens += (
-        counts.input_tokens + (counts.cache_creation_input_tokens or 0) + (counts.cache_read_input_tokens or 0)
+        counts.input_tokens
+        + (counts.cache_creation_input_tokens or 0)
+        + (counts.cache_read_input_tokens or 0)
     )
     usage.output_tokens += counts.output_tokens
     usage.model = message.model
@@ -183,7 +201,9 @@ def _translate(error: anthropic.APIError) -> AppError:
         return AppError("AI_BUSY", "The AI service is busy. Try again in a minute.", 503)
     if isinstance(error, anthropic.APITimeoutError):
         return AppError("AI_TIMEOUT", "The AI took too long to answer. Try again.", 504)
-    if isinstance(error, (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError)):
+    if isinstance(
+        error, (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError)
+    ):
         return AppError("AI_MISCONFIGURED", "The AI service is not configured correctly.", 503)
     return AppError("AI_UNAVAILABLE", "The AI service is unavailable. Try again later.", 503)
 

@@ -52,7 +52,16 @@ from app.modules.trading.domain import (
 from app.modules.webhooks.domain import EventStatus, SignalAction
 
 KILL_SWITCH_KEY = "kill_switch"
-TOPICS = ["accounts", "positions", "orders", "trades", "analytics", "webhook-events", "notifications", "strategies"]
+TOPICS = [
+    "accounts",
+    "positions",
+    "orders",
+    "trades",
+    "analytics",
+    "webhook-events",
+    "notifications",
+    "strategies",
+]
 
 
 class PriceUnavailable(Exception):
@@ -85,7 +94,9 @@ def fill_model(account: TradingAccount) -> FillModel:
 
 
 def position_state(position: Position) -> PositionState:
-    return PositionState(Direction(position.direction), position.quantity, position.entry_price, position.entry_fees)
+    return PositionState(
+        Direction(position.direction), position.quantity, position.entry_price, position.entry_fees
+    )
 
 
 def append_status(event: WebhookEvent, status: EventStatus, note: str | None = None) -> None:
@@ -93,7 +104,9 @@ def append_status(event: WebhookEvent, status: EventStatus, note: str | None = N
     event.timeline = [*event.timeline, {"status": status.value, "at": utcnow().isoformat(), "note": note}]
 
 
-def _notify(session: AsyncSession, workspace_id: UUID, kind: str, title: str, body: str, severity: str = "INFO") -> None:
+def _notify(
+    session: AsyncSession, workspace_id: UUID, kind: str, title: str, body: str, severity: str = "INFO"
+) -> None:
     session.add(Notification(workspace_id=workspace_id, kind=kind, title=title, body=body, severity=severity))
 
 
@@ -102,7 +115,13 @@ def _move_order(session: AsyncSession, order: Order, status: OrderStatus, reason
     ensure_order_transition(current, status)
     order.status = status.value
     session.add(
-        OrderEvent(workspace_id=order.workspace_id, order_id=order.id, from_status=current.value, to_status=status.value, reason=reason)
+        OrderEvent(
+            workspace_id=order.workspace_id,
+            order_id=order.id,
+            from_status=current.value,
+            to_status=status.value,
+            reason=reason,
+        )
     )
 
 
@@ -166,7 +185,11 @@ def _record_fill(session: AsyncSession, order: Order, price: Decimal, fee: Decim
     """The bundled fill model fills completely; partial fills are supported by the domain and schema."""
     order.filled_quantity, order.average_fill_price = order.quantity, price
     _move_order(session, order, OrderStatus.FILLED)
-    session.add(Fill(workspace_id=order.workspace_id, order_id=order.id, price=price, quantity=order.quantity, fee=fee))
+    session.add(
+        Fill(
+            workspace_id=order.workspace_id, order_id=order.id, price=price, quantity=order.quantity, fee=fee
+        )
+    )
 
 
 async def _account_totals(session: AsyncSession, account: TradingAccount) -> tuple[list[Position], Decimal]:
@@ -193,29 +216,51 @@ async def snapshot_equity(session: AsyncSession, account: TradingAccount) -> Non
 
 
 async def _apply_entry_fill(
-    session: AsyncSession, account: TradingAccount, deployment: StrategyDeployment, order: Order, price: Decimal
+    session: AsyncSession,
+    account: TradingAccount,
+    deployment: StrategyDeployment,
+    order: Order,
+    price: Decimal,
 ) -> None:
     fee = fill_model(account).fee(price, order.quantity)
     _record_fill(session, order, price, fee)
     position = await open_position(session, deployment.id)
     direction, now = Direction(order.direction), utcnow()
-    state = increase_position(position_state(position) if position else None, direction, price, order.quantity, fee)
-    stop, target = protective_levels(direction, state.entry_price, deployment.stop_loss_pct, deployment.take_profit_pct)
+    state = increase_position(
+        position_state(position) if position else None, direction, price, order.quantity, fee
+    )
+    stop, target = protective_levels(
+        direction, state.entry_price, deployment.stop_loss_pct, deployment.take_profit_pct
+    )
     if position is None:
         position = Position(
-            workspace_id=account.workspace_id, account_id=account.id, deployment_id=deployment.id, symbol=deployment.symbol,
-            direction=direction.value, additions=0, status="OPEN",
+            workspace_id=account.workspace_id,
+            account_id=account.id,
+            deployment_id=deployment.id,
+            symbol=deployment.symbol,
+            direction=direction.value,
+            additions=0,
+            status="OPEN",
         )
         session.add(position)
     else:
         position.additions += 1
-    position.quantity, position.entry_price, position.entry_fees = state.quantity, state.entry_price, state.entry_fees
+    position.quantity, position.entry_price, position.entry_fees = (
+        state.quantity,
+        state.entry_price,
+        state.entry_fees,
+    )
     position.stop_loss, position.take_profit = stop, target
     position.mark_price, position.marked_at = order.reference_price, now
     _post(session, account, order, "COMMISSION", -fee)
     await snapshot_equity(session, account)
-    _notify(session, account.workspace_id, "ORDER_FILLED", f"Simulated {direction.value.lower()} opened on {deployment.symbol}",
-            f"{order.quantity.normalize():f} at {price.normalize():f}")
+    _notify(
+        session,
+        account.workspace_id,
+        "ORDER_FILLED",
+        f"Simulated {direction.value.lower()} opened on {deployment.symbol}",
+        f"{order.quantity.normalize():f} at {price.normalize():f}",
+    )
 
 
 async def close_position(
@@ -229,8 +274,15 @@ async def close_position(
 ) -> Order:
     direction = Direction(position.direction)
     order = await _create_order(
-        session, account, deployment, intent="EXIT", direction=direction, quantity=position.quantity,
-        reference=reference, event=event, reason=reason,
+        session,
+        account,
+        deployment,
+        intent="EXIT",
+        direction=direction,
+        quantity=position.quantity,
+        reference=reference,
+        event=event,
+        reason=reason,
     )
     model = fill_model(account)
     price = model.market_price(direction.exit_side, reference)
@@ -240,11 +292,22 @@ async def close_position(
     now = utcnow()
     session.add(
         Trade(
-            workspace_id=account.workspace_id, account_id=account.id, deployment_id=deployment.id, position_id=position.id,
-            symbol=position.symbol, direction=position.direction, quantity=closed.quantity,
-            entry_price=position.entry_price, exit_price=price, fees=closed.entry_fee + closed.exit_fee,
-            gross_pnl=closed.gross_pnl, net_pnl=closed.net_pnl, return_pct=closed.return_pct,
-            exit_reason=reason, opened_at=position.created_at, closed_at=now,
+            workspace_id=account.workspace_id,
+            account_id=account.id,
+            deployment_id=deployment.id,
+            position_id=position.id,
+            symbol=position.symbol,
+            direction=position.direction,
+            quantity=closed.quantity,
+            entry_price=position.entry_price,
+            exit_price=price,
+            fees=closed.entry_fee + closed.exit_fee,
+            gross_pnl=closed.gross_pnl,
+            net_pnl=closed.net_pnl,
+            return_pct=closed.return_pct,
+            exit_reason=reason,
+            opened_at=position.created_at,
+            closed_at=now,
         )
     )
     position.quantity = position.entry_fees = ZERO
@@ -254,8 +317,13 @@ async def close_position(
     _post(session, account, order, "COMMISSION", -fee)
     await snapshot_equity(session, account)
     word = "profit" if closed.net_pnl > 0 else "loss" if closed.net_pnl < 0 else "break-even"
-    _notify(session, account.workspace_id, "POSITION_CLOSED", f"Simulated position closed on {position.symbol}",
-            f"Net {word} {closed.net_pnl.normalize():f} {account.currency} ({reason})")
+    _notify(
+        session,
+        account.workspace_id,
+        "POSITION_CLOSED",
+        f"Simulated position closed on {position.symbol}",
+        f"Net {word} {closed.net_pnl.normalize():f} {account.currency} ({reason})",
+    )
     return order
 
 
@@ -284,25 +352,37 @@ async def kill_switch_on(session: AsyncSession) -> bool:
 
 
 async def _entry_state(
-    session: AsyncSession, account: TradingAccount, deployment: StrategyDeployment, position: Position | None, now: datetime
+    session: AsyncSession,
+    account: TradingAccount,
+    deployment: StrategyDeployment,
+    position: Position | None,
+    now: datetime,
 ) -> AccountState:
     positions, unrealized = await _account_totals(session, account)
     held = list(
         await session.scalars(
-            select(RiskReservation).where(RiskReservation.account_id == account.id, RiskReservation.status == "HELD")
+            select(RiskReservation).where(
+                RiskReservation.account_id == account.id, RiskReservation.status == "HELD"
+            )
         )
     )
     reserved = sum((r.amount for r in held), ZERO)
     margin = sum((position_state(p).margin for p in positions), ZERO)
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     entries_today = await session.scalar(
-        select(func.count()).select_from(Order).where(
-            Order.account_id == account.id, Order.intent == "ENTRY", Order.created_at >= midnight,
+        select(func.count())
+        .select_from(Order)
+        .where(
+            Order.account_id == account.id,
+            Order.intent == "ENTRY",
+            Order.created_at >= midnight,
             Order.status.not_in([OrderStatus.REJECTED.value, OrderStatus.CANCELLED.value]),
         )
     )
     realized_today = await session.scalar(
-        select(func.coalesce(func.sum(Trade.net_pnl), 0)).where(Trade.account_id == account.id, Trade.closed_at >= midnight)
+        select(func.coalesce(func.sum(Trade.net_pnl), 0)).where(
+            Trade.account_id == account.id, Trade.closed_at >= midnight
+        )
     )
     return AccountState(
         now=now,
@@ -311,7 +391,9 @@ async def _entry_state(
         # Unrealized losses reduce buying power; unrealized gains do not add to it.
         available=account.cash_balance + min(unrealized, ZERO) - margin - reserved,
         total_exposure=margin + reserved,
-        symbol_exposure=sum((position_state(p).margin for p in positions if p.symbol == deployment.symbol), ZERO)
+        symbol_exposure=sum(
+            (position_state(p).margin for p in positions if p.symbol == deployment.symbol), ZERO
+        )
         + sum((r.amount for r in held if r.symbol == deployment.symbol), ZERO),
         open_positions=len(positions) + len(held),
         opens_new_position=position is None,
@@ -337,7 +419,9 @@ async def load_limits(session: AsyncSession, account_id: UUID) -> RiskLimits:
         max_drawdown_pct=profile.max_drawdown_pct,
         max_signal_age_seconds=profile.max_signal_age_seconds,
         allowed_symbols=tuple(profile.allowed_symbols),
-        session_start_utc=time.fromisoformat(profile.session_start_utc) if profile.session_start_utc else None,
+        session_start_utc=time.fromisoformat(profile.session_start_utc)
+        if profile.session_start_utc
+        else None,
         session_end_utc=time.fromisoformat(profile.session_end_utc) if profile.session_end_utc else None,
     )
 
@@ -353,7 +437,9 @@ async def _enter(
 ) -> Outcome:
     position = await open_position(session, deployment.id)
     if position and position.additions >= deployment.max_additions:
-        return Outcome(EventStatus.REJECTED, "ALREADY_IN_POSITION", "This deployment already holds the position")
+        return Outcome(
+            EventStatus.REJECTED, "ALREADY_IN_POSITION", "This deployment already holds the position"
+        )
     if await _pending_entries(session, deployment.id):
         return Outcome(EventStatus.REJECTED, "ENTRY_PENDING", "An earlier limit entry is still open")
 
@@ -387,39 +473,76 @@ async def _enter(
     )
     session.add(
         RiskDecisionRecord(
-            workspace_id=account.workspace_id, account_id=account.id, deployment_id=deployment.id, webhook_event_id=event.id,
-            approved=decision.approved, reason_code=decision.reason_code, detail=decision.detail, snapshot=decision.snapshot,
+            workspace_id=account.workspace_id,
+            account_id=account.id,
+            deployment_id=deployment.id,
+            webhook_event_id=event.id,
+            approved=decision.approved,
+            reason_code=decision.reason_code,
+            detail=decision.detail,
+            snapshot=decision.snapshot,
         )
     )
     if not decision.approved:
-        _notify(session, account.workspace_id, "ORDER_REJECTED", f"Entry rejected on {deployment.symbol}", decision.detail, "WARNING")
+        _notify(
+            session,
+            account.workspace_id,
+            "ORDER_REJECTED",
+            f"Entry rejected on {deployment.symbol}",
+            decision.detail,
+            "WARNING",
+        )
         return Outcome(EventStatus.REJECTED, decision.reason_code, decision.detail)
 
     order = await _create_order(
-        session, account, deployment, intent="ENTRY", direction=direction, quantity=quantity, reference=reference,
-        event=event, order_type="LIMIT" if is_limit else "MARKET", limit_price=limit_price,
+        session,
+        account,
+        deployment,
+        intent="ENTRY",
+        direction=direction,
+        quantity=quantity,
+        reference=reference,
+        event=event,
+        order_type="LIMIT" if is_limit else "MARKET",
+        limit_price=limit_price,
     )
     if limit_price is not None:
         fill_price = model.limit_price(direction.entry_side, limit_price, reference)
         if fill_price is None:
             _move_order(session, order, OrderStatus.OPEN, "Waiting for the limit price")
             session.add(
-                RiskReservation(workspace_id=account.workspace_id, account_id=account.id, order_id=order.id,
-                                symbol=deployment.symbol, amount=notional + fee)
+                RiskReservation(
+                    workspace_id=account.workspace_id,
+                    account_id=account.id,
+                    order_id=order.id,
+                    symbol=deployment.symbol,
+                    amount=notional + fee,
+                )
             )
-            return Outcome(EventStatus.EXECUTED, "LIMIT_ORDER_OPEN", "Limit order is waiting for its price", [order.id])
+            return Outcome(
+                EventStatus.EXECUTED, "LIMIT_ORDER_OPEN", "Limit order is waiting for its price", [order.id]
+            )
         price = fill_price
     await _apply_entry_fill(session, account, deployment, order, price)
     return Outcome(EventStatus.EXECUTED, order_ids=[order.id])
 
 
-async def on_price(session: AsyncSession, account: TradingAccount, deployment: StrategyDeployment, price: Decimal, *, protect: bool) -> bool:
+async def on_price(
+    session: AsyncSession,
+    account: TradingAccount,
+    deployment: StrategyDeployment,
+    price: Decimal,
+    *,
+    protect: bool,
+) -> bool:
     """Mark the position, fire protective exits and fill reachable limit entries. Returns True on a fill."""
     changed = False
     position = await open_position(session, deployment.id)
     if position:
         position.mark_price, position.marked_at = price, utcnow()
-        trigger = protective_trigger(Direction(position.direction), price, position.stop_loss, position.take_profit)
+        trigger = protective_trigger(
+            Direction(position.direction), price, position.stop_loss, position.take_profit
+        )
         if protect and trigger:
             await close_position(session, account, deployment, position, price, trigger)
             changed = True
@@ -470,19 +593,38 @@ async def execute_signal(
         for order in await _pending_entries(session, deployment.id):
             await cancel_order(session, order, "Exit signal received")
         if position is None or position.direction != direction.value:
-            return Outcome(EventStatus.REJECTED, "NO_OPEN_POSITION", f"No open {direction.value.lower()} position to close")
+            return Outcome(
+                EventStatus.REJECTED,
+                "NO_OPEN_POSITION",
+                f"No open {direction.value.lower()} position to close",
+            )
         order = await close_position(
-            session, account, deployment, position, reference, event.payload.get("reason") or "SIGNAL_EXIT", event
+            session,
+            account,
+            deployment,
+            position,
+            reference,
+            event.payload.get("reason") or "SIGNAL_EXIT",
+            event,
         )
         return Outcome(EventStatus.EXECUTED, order_ids=[order.id])
 
     if position and position.direction != direction.value:
         # strategy.entry() in the other direction reverses, and TradingView reports that as one order.
         if event.payload["order_type"] == "LIMIT":
-            return Outcome(EventStatus.REJECTED, "OPPOSITE_POSITION_OPEN", "Close the position before a limit entry the other way")
+            return Outcome(
+                EventStatus.REJECTED,
+                "OPPOSITE_POSITION_OPEN",
+                "Close the position before a limit entry the other way",
+            )
         closing = await close_position(session, account, deployment, position, reference, "REVERSAL", event)
         entry = await _enter(session, account, deployment, event, direction, reference, fresh)
         if entry.status is EventStatus.REJECTED:
-            return Outcome(EventStatus.EXECUTED, entry.code, f"Position closed; new entry rejected: {entry.detail}", [closing.id])
+            return Outcome(
+                EventStatus.EXECUTED,
+                entry.code,
+                f"Position closed; new entry rejected: {entry.detail}",
+                [closing.id],
+            )
         return Outcome(EventStatus.EXECUTED, order_ids=[closing.id, *entry.order_ids])
     return await _enter(session, account, deployment, event, direction, reference, fresh)

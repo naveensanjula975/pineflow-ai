@@ -174,9 +174,7 @@ def reduce_position(
     full_close = quantity == position.quantity
     gross = money((price - position.entry_price) * quantity * position.direction.sign)
     entry_fee = (
-        position.entry_fees
-        if full_close
-        else money(position.entry_fees * quantity / position.quantity)
+        position.entry_fees if full_close else money(position.entry_fees * quantity / position.quantity)
     )
     net = gross - entry_fee - exit_fee
     cost = position.entry_price * quantity

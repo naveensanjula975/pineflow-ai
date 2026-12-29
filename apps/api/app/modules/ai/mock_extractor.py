@@ -56,7 +56,14 @@ def extract(text: str) -> dict:
     long_conditions: list[dict] = []
     short_conditions: list[dict] = []
 
-    def both(left: dict, operator: str, right: dict, long_text: str, short_text: str, short_right: dict | None = None) -> None:
+    def both(
+        left: dict,
+        operator: str,
+        right: dict,
+        long_text: str,
+        short_text: str,
+        short_right: dict | None = None,
+    ) -> None:
         long_conditions.append(_condition(left, operator, right, long_text))
         short_conditions.append(_condition(left, _MIRROR[operator], short_right or right, short_text))
 
@@ -68,14 +75,19 @@ def extract(text: str) -> dict:
         if len(lengths) >= 2 and "cross" in lower:
             fast, slow = lengths[0], lengths[1]
             both(
-                _ref(f"{kind}{fast}"), "CROSSES_ABOVE", _ref(f"{kind}{slow}"),
+                _ref(f"{kind}{fast}"),
+                "CROSSES_ABOVE",
+                _ref(f"{kind}{slow}"),
                 f"{kind.upper()} {fast} crosses above {kind.upper()} {slow}",
                 f"{kind.upper()} {fast} crosses below {kind.upper()} {slow}",
             )
         elif len(lengths) == 1:
             both(
-                _price(), "GT", _ref(f"{kind}{lengths[0]}"),
-                f"Close is above {kind.upper()} {lengths[0]}", f"Close is below {kind.upper()} {lengths[0]}",
+                _price(),
+                "GT",
+                _ref(f"{kind}{lengths[0]}"),
+                f"Close is above {kind.upper()} {lengths[0]}",
+                f"Close is below {kind.upper()} {lengths[0]}",
             )
 
     if re.search(r"\brsi\b", lower):
@@ -86,19 +98,34 @@ def extract(text: str) -> dict:
             level = match[2]
             mirrored = f"{100 - float(level):g}"
             both(
-                _ref("rsi14"), "GT" if above else "LT", _constant(level),
+                _ref("rsi14"),
+                "GT" if above else "LT",
+                _constant(level),
                 f"RSI is {'above' if above else 'below'} {level}",
-                f"RSI is {'below' if above else 'above'} {mirrored}", _constant(mirrored),
+                f"RSI is {'below' if above else 'above'} {mirrored}",
+                _constant(mirrored),
             )
         else:
             questions.append("What RSI level should confirm an entry?")
 
     if "macd" in lower:
         indicators.append(_indicator("MACD", "macd", fast="12", slow="26", signal="9"))
-        both(_ref("macd", "line"), "CROSSES_ABOVE", _ref("macd", "signal"), "MACD line crosses above its signal line", "MACD line crosses below its signal line")
+        both(
+            _ref("macd", "line"),
+            "CROSSES_ABOVE",
+            _ref("macd", "signal"),
+            "MACD line crosses above its signal line",
+            "MACD line crosses below its signal line",
+        )
     if "supertrend" in lower:
         indicators.append(_indicator("SUPERTREND", "supertrend", factor="3", atr_length="10"))
-        both(_ref("supertrend", "direction"), "LT", _constant("0"), "Supertrend shows an uptrend", "Supertrend shows a downtrend")
+        both(
+            _ref("supertrend", "direction"),
+            "LT",
+            _constant("0"),
+            "Supertrend shows an uptrend",
+            "Supertrend shows a downtrend",
+        )
     if "vwap" in lower:
         indicators.append(_indicator("VWAP", "vwap"))
         both(_price(), "GT", _ref("vwap"), "Close is above VWAP", "Close is below VWAP")
@@ -108,17 +135,45 @@ def extract(text: str) -> dict:
             target.append(_condition(_ref("adx", "adx"), "GT", _constant("20"), "ADX is above 20"))
     if "bollinger" in lower:
         indicators.append(_indicator("BOLLINGER", "bands", length="20", multiplier="2"))
-        both(_price(), "CROSSES_ABOVE", _ref("bands", "lower"), "Close crosses back above the lower band", "Close crosses back below the upper band", _ref("bands", "upper"))
-        questions.append("Bollinger Bands: I assumed a mean-reversion entry. Should it be a breakout instead?")
+        both(
+            _price(),
+            "CROSSES_ABOVE",
+            _ref("bands", "lower"),
+            "Close crosses back above the lower band",
+            "Close crosses back below the upper band",
+            _ref("bands", "upper"),
+        )
+        questions.append(
+            "Bollinger Bands: I assumed a mean-reversion entry. Should it be a breakout instead?"
+        )
     if "breakout" in lower and "bollinger" not in lower:
-        indicators += [_indicator("HIGHEST", "range_high", length="20"), _indicator("LOWEST", "range_low", length="20")]
-        both(_price(), "CROSSES_ABOVE", _ref("range_high"), "Close breaks above the 20-bar high", "Close breaks below the 20-bar low", _ref("range_low"))
+        indicators += [
+            _indicator("HIGHEST", "range_high", length="20"),
+            _indicator("LOWEST", "range_low", length="20"),
+        ]
+        both(
+            _price(),
+            "CROSSES_ABOVE",
+            _ref("range_high"),
+            "Close breaks above the 20-bar high",
+            "Close breaks below the 20-bar low",
+            _ref("range_low"),
+        )
     if re.search(r"\bcpr\b|central pivot", lower):
         indicators.append(_indicator("CPR", "cpr"))
         if re.search(r"(above|over)\s+(?:the\s+)?(?:daily\s+)?(cpr|pivot|central)", lower):
-            both(_price(), "GT", _ref("cpr", "top"), "Close is above the central pivot range", "Close is below the central pivot range", _ref("cpr", "bottom"))
+            both(
+                _price(),
+                "GT",
+                _ref("cpr", "top"),
+                "Close is above the central pivot range",
+                "Close is below the central pivot range",
+                _ref("cpr", "bottom"),
+            )
         else:
-            questions.append("How should CPR filter entries? For example: 'only go long above CPR'. It is plotted but not used in a rule yet.")
+            questions.append(
+                "How should CPR filter entries? For example: 'only go long above CPR'. It is plotted but not used in a rule yet."
+            )
 
     direction = "LONG"
     if re.search(r"long\s*(and|&|/|or)\s*short|both directions", lower):
@@ -160,7 +215,9 @@ def extract(text: str) -> dict:
         questions.append("Which symbol should this trade? I assumed BINANCE:BTCUSDT.")
 
     if direction != "LONG" and not symbol.endswith(".P"):
-        questions.append(f"{symbol} is a spot market and cannot be sold short. Use a perpetual such as {symbol}.P, or trade long only?")
+        questions.append(
+            f"{symbol} is a spot market and cannot be sold short. Use a perpetual such as {symbol}.P, or trade long only?"
+        )
         short_conditions = []
         if direction == "BOTH":
             direction = "LONG"
@@ -177,7 +234,10 @@ def extract(text: str) -> dict:
     if not size:
         questions.append("How large should each position be? I assumed 10% of equity.")
 
-    names = [indicator["type"].title() if len(indicator["type"]) > 4 else indicator["type"] for indicator in indicators]
+    names = [
+        indicator["type"].title() if len(indicator["type"]) > 4 else indicator["type"]
+        for indicator in indicators
+    ]
     title = " + ".join(dict.fromkeys(names)) or "Untitled"
     return {
         "name": f"{title} strategy"[:80],

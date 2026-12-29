@@ -36,7 +36,11 @@ celery_app.conf.update(
         # "expires" stops missed ticks from piling up while a worker is down.
         "drain-outbox": {"task": "pineflow.drain_outbox", "schedule": 3.0, "options": {"expires": 3}},
         "monitor-market": {"task": "pineflow.monitor_market", "schedule": 5.0, "options": {"expires": 5}},
-        "snapshot-equity": {"task": "pineflow.snapshot_equity", "schedule": 300.0, "options": {"expires": 60}},
+        "snapshot-equity": {
+            "task": "pineflow.snapshot_equity",
+            "schedule": 300.0,
+            "options": {"expires": 60},
+        },
     },
 )
 
@@ -61,7 +65,9 @@ def _run(job: Job) -> None:
 
     count = asyncio.run(main())
     if count:
-        logger.info("job finished", extra={"fields": {"job": getattr(job, "__name__", "job"), "count": count}})
+        logger.info(
+            "job finished", extra={"fields": {"job": getattr(job, "__name__", "job"), "count": count}}
+        )
 
 
 @celery_app.task(name="pineflow.drain_outbox")

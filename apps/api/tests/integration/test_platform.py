@@ -22,7 +22,9 @@ async def test_registration_creates_a_paper_workspace(world):
     assert float(trader.account["cash_balance"]) == 10000
 
 
-@pytest.mark.parametrize("token", ["", "garbage", jwt.encode({"sub": str(uuid4())}, "x" * 40, algorithm="HS256")])
+@pytest.mark.parametrize(
+    "token", ["", "garbage", jwt.encode({"sub": str(uuid4())}, "x" * 40, algorithm="HS256")]
+)
 async def test_bad_tokens_are_refused(world, token):
     response = await world.http.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
@@ -58,7 +60,9 @@ async def test_every_resource_is_isolated_between_tenants(world):
     for path in ("/strategies", "/orders", "/trades", "/webhook-events"):
         assert (await stranger.ok("GET", path))["total"] == 0
     workspace = (await owner.ok("GET", "/auth/me"))["workspace_id"]
-    response = await world.http.get("/api/v1/strategies", headers=stranger.headers | {"X-Workspace-Id": workspace})
+    response = await world.http.get(
+        "/api/v1/strategies", headers=stranger.headers | {"X-Workspace-Id": workspace}
+    )
     assert response.status_code == 403
 
 
@@ -78,7 +82,9 @@ async def test_open_questions_must_be_acknowledged(world):
     trader = await world.user()
     conversation = await trader.ok("POST", "/conversations", json={})
     spec = await trader.ok(
-        "POST", "/ai/extract-specification", json={"conversation_id": conversation["id"], "message": "EMA 9 and EMA 21 crossover"}
+        "POST",
+        "/ai/extract-specification",
+        json={"conversation_id": conversation["id"], "message": "EMA 9 and EMA 21 crossover"},
     )
     body = {"conversation_id": conversation["id"], "specification_message_id": spec["id"]}
     refused = await trader.call("POST", "/ai/generate-pine", json=body)
@@ -91,7 +97,9 @@ async def test_open_questions_must_be_acknowledged(world):
 async def test_chat_streams_and_is_saved(world):
     trader = await world.user()
     conversation = await trader.ok("POST", "/conversations", json={})
-    response = await trader.call("POST", "/ai/chat", json={"conversation_id": conversation["id"], "message": "What is RSI?"})
+    response = await trader.call(
+        "POST", "/ai/chat", json={"conversation_id": conversation["id"], "message": "What is RSI?"}
+    )
     assert "event: delta" in response.text and "event: done" in response.text
     messages = (await trader.ok("GET", f"/conversations/{conversation['id']}/messages"))["items"]
     assert [m["role"] for m in messages] == ["USER", "ASSISTANT"]
@@ -105,8 +113,13 @@ async def test_versions_are_immutable_and_do_not_change_deployments(world):
     strategy, first = live.deployment["strategy_id"], live.deployment["strategy_version_id"]
     versions = await trader.ok("GET", f"/strategies/{strategy}/versions")
     second = await trader.ok(
-        "POST", f"/strategies/{strategy}/versions",
-        json={"parent_version_id": first, "pine_script": versions[0]["pine_script"] + "\n// edited", "change_summary": "Edit"},
+        "POST",
+        f"/strategies/{strategy}/versions",
+        json={
+            "parent_version_id": first,
+            "pine_script": versions[0]["pine_script"] + "\n// edited",
+            "change_summary": "Edit",
+        },
     )
     assert second["version_number"] == 2
     assert (await trader.ok("GET", f"/deployments/{live.deployment['id']}"))["strategy_version_id"] == first
@@ -122,20 +135,30 @@ async def test_code_that_fails_static_checks_cannot_be_deployed(world):
     trader = await world.user()
     version = (await trader.generate())["version"]
     broken = await trader.ok(
-        "POST", f"/strategies/{version['strategy_id']}/versions",
+        "POST",
+        f"/strategies/{version['strategy_id']}/versions",
         json={"parent_version_id": version["id"], "pine_script": "//@version=5", "change_summary": "Broken"},
     )
     assert broken["validation_status"] == "STATIC_CHECK_FAILED"
     body = {"strategy_version_id": broken["id"], "account_id": trader.account["id"], "confirm": True}
-    assert (await trader.call("POST", "/deployments", json=body)).json()["error"]["code"] == "STATIC_CHECK_FAILED"
+    assert (await trader.call("POST", "/deployments", json=body)).json()["error"][
+        "code"
+    ] == "STATIC_CHECK_FAILED"
 
 
 async def test_live_and_testnet_deployments_are_refused(world):
     trader = await world.user()
     version = (await trader.generate())["version"]
     for mode in ("LIVE", "TESTNET"):
-        body = {"strategy_version_id": version["id"], "account_id": trader.account["id"], "confirm": True, "mode": mode}
-        assert (await trader.call("POST", "/deployments", json=body)).json()["error"]["code"] == "MODE_NOT_AVAILABLE"
+        body = {
+            "strategy_version_id": version["id"],
+            "account_id": trader.account["id"],
+            "confirm": True,
+            "mode": mode,
+        }
+        assert (await trader.call("POST", "/deployments", json=body)).json()["error"][
+            "code"
+        ] == "MODE_NOT_AVAILABLE"
 
 
 async def test_rotating_the_token_revokes_the_old_url(world):
@@ -146,7 +169,10 @@ async def test_rotating_the_token_revokes_the_old_url(world):
     live.webhook = replacement
     assert (await live.post("ENTER_LONG", "100")).status_code == 202
     token = replacement["webhook_url"].rsplit("/", 1)[1]
-    assert await world.scalar("SELECT count(*) FROM webhook_endpoints WHERE token_hash = :token", token=token) == 0
+    assert (
+        await world.scalar("SELECT count(*) FROM webhook_endpoints WHERE token_hash = :token", token=token)
+        == 0
+    )
 
 
 async def test_backtest_import(world):
@@ -162,11 +188,20 @@ async def test_backtest_import(world):
 
 
 BASE = {
-    "database_url": "x", "redis_url": "x", "demo_mode": False, "enable_live_trading": False, "enable_testnet_trading": False,
+    "database_url": "x",
+    "redis_url": "x",
+    "demo_mode": False,
+    "enable_live_trading": False,
+    "enable_testnet_trading": False,
 }
 PRODUCTION = BASE | {
-    "app_env": "production", "supabase_url": "https://x.supabase.co", "ai_provider": "anthropic", "anthropic_api_key": "k",
-    "anthropic_model": "m", "webhook_public_base_url": "https://api.example.com", "app_url": "https://example.com",
+    "app_env": "production",
+    "supabase_url": "https://x.supabase.co",
+    "ai_provider": "anthropic",
+    "anthropic_api_key": "k",
+    "anthropic_model": "m",
+    "webhook_public_base_url": "https://api.example.com",
+    "app_url": "https://example.com",
 }
 
 
@@ -191,6 +226,12 @@ def test_unsafe_production_settings_stop_startup(changes):
 
 
 def test_secrets_are_redacted_from_logs():
-    line = json.dumps({"path": "/api/v1/webhooks/tradingview/abc123", "auth": "Bearer eyJ.a.b", "db": "postgresql://u:pw@h/d"})
+    line = json.dumps(
+        {
+            "path": "/api/v1/webhooks/tradingview/abc123",
+            "auth": "Bearer eyJ.a.b",
+            "db": "postgresql://u:pw@h/d",
+        }
+    )
     cleaned = redact(line)
     assert "abc123" not in cleaned and "eyJ" not in cleaned and ":pw@" not in cleaned

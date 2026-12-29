@@ -81,7 +81,8 @@ def parse_trades_csv(content: str) -> ImportedBacktest:
     missing = sorted(set(_COLUMNS) - set(columns))
     if missing:
         raise UnsupportedCsv(
-            "This is not a supported TradingView 'List of trades' export. Missing columns: " + ", ".join(missing)
+            "This is not a supported TradingView 'List of trades' export. Missing columns: "
+            + ", ".join(missing)
         )
     currency = re.search(r"\b([A-Z]{3,5})$", columns["profit"].strip())
 

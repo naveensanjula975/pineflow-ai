@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.database.models import OutboxEvent, StrategyDeployment, WebhookEndpoint, WebhookEvent, utcnow
-from app.modules.webhooks.domain import EventStatus, Signal, SignalError, decode_body, hash_token, parse_signal
+from app.modules.webhooks.domain import (
+    EventStatus,
+    Signal,
+    SignalError,
+    decode_body,
+    hash_token,
+    parse_signal,
+)
 
 logger = logging.getLogger(__name__)
 SIGNAL_TOPIC = "signal.received"
@@ -125,4 +132,6 @@ async def ingest(session: AsyncSession, deployment: StrategyDeployment, body: by
             )
         )
     await session.commit()
-    return Receipt(values["status"], created, deployment.workspace_id, error is None, error.code if error else None)
+    return Receipt(
+        values["status"], created, deployment.workspace_id, error is None, error.code if error else None
+    )

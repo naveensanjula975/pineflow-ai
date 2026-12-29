@@ -46,8 +46,12 @@ _KNOWN = {
         "entry exit close close_all order cancel cancel_all default_entry_qty convert_to_account "
         "convert_to_symbol".split()
     ),
-    "request": set("security security_lower_tf currency_rate dividends earnings economic financial quandl seed splits footprint".split()),
-    "input": set("int float bool string color time session source symbol timeframe price text_area enum".split()),
+    "request": set(
+        "security security_lower_tf currency_rate dividends earnings economic financial quandl seed splits footprint".split()
+    ),
+    "input": set(
+        "int float bool string color time session source symbol timeframe price text_area enum".split()
+    ),
 }
 
 
@@ -136,20 +140,32 @@ def validate_pine(source: str) -> list[Finding]:
 
     declarations = list(re.finditer(r"(?<![\w.])strategy\s*\(", masked))
     if len(declarations) != 1:
-        add("ERROR", "STRATEGY_DECLARATION", f"Expected one strategy() declaration, found {len(declarations)}")
+        add(
+            "ERROR", "STRATEGY_DECLARATION", f"Expected one strategy() declaration, found {len(declarations)}"
+        )
     unbalanced = _unbalanced(masked)
     if unbalanced is not None:
         add("ERROR", "UNBALANCED_BRACKETS", "Brackets are not balanced", unbalanced)
 
     for pattern, replacement in _REMOVED.items():
         for match in re.finditer(pattern, masked):
-            add("ERROR", "REMOVED_SYNTAX", f"'{match.group().strip()}' is not valid in v6; use {replacement}", match.start())
+            add(
+                "ERROR",
+                "REMOVED_SYNTAX",
+                f"'{match.group().strip()}' is not valid in v6; use {replacement}",
+                match.start(),
+            )
     for match in _NAMESPACED.finditer(masked):
         namespace, name = match.groups()
         if name.split(".")[0] in {"risk", "closedtrades", "opentrades"} and namespace == "strategy":
             continue
         if name not in _KNOWN[namespace]:
-            add("ERROR", "UNKNOWN_FUNCTION", f"{namespace}.{name}() is not a known Pine v6 function", match.start())
+            add(
+                "ERROR",
+                "UNKNOWN_FUNCTION",
+                f"{namespace}.{name}() is not a known Pine v6 function",
+                match.start(),
+            )
 
     entries = list(re.finditer(r"(?<![\w.])strategy\.(entry|order)\s*\(", masked))
     if not entries:
@@ -163,7 +179,12 @@ def validate_pine(source: str) -> list[Finding]:
         literal = re.match(r"\s*(?:id\s*=\s*)?([\"'])(.*?)\1", source[match.end() :])
         if literal:
             if literal[2] in seen:
-                add("WARNING", "DUPLICATE_ENTRY_ID", f"Entry id '{literal[2]}' is also used on line {seen[literal[2]]}", match.start())
+                add(
+                    "WARNING",
+                    "DUPLICATE_ENTRY_ID",
+                    f"Entry id '{literal[2]}' is also used on line {seen[literal[2]]}",
+                    match.start(),
+                )
             seen.setdefault(literal[2], line_of(match.start()))
 
     for match in re.finditer(r"(?<![\w.])strategy\.(entry|order|exit|close|close_all)\s*\(", masked):
@@ -172,9 +193,18 @@ def validate_pine(source: str) -> list[Finding]:
             re.search(r"\balert_profit\s*=", arguments) and re.search(r"\balert_loss\s*=", arguments)
         )
         if not has_message:
-            add("ERROR", "MISSING_ALERT_MESSAGE", f"strategy.{match[1]}() has no alert_message, so its webhook would be unreadable", match.start())
+            add(
+                "ERROR",
+                "MISSING_ALERT_MESSAGE",
+                f"strategy.{match[1]}() has no alert_message, so its webhook would be unreadable",
+                match.start(),
+            )
     if re.search(r"(?<![\w.])alert\s*\(", masked):
-        add("ERROR", "TWO_ALERT_MECHANISMS", "alert() alongside order-fill alerts would send duplicate signals")
+        add(
+            "ERROR",
+            "TWO_ALERT_MECHANISMS",
+            "alert() alongside order-fill alerts would send duplicate signals",
+        )
 
     for match in re.finditer(r"(?<![\w.])request\.security\s*\(", masked):
         arguments = _split_arguments(_call_arguments(masked, match.end() - 1))
@@ -184,19 +214,39 @@ def validate_pine(source: str) -> list[Finding]:
             arguments[2] if len(arguments) > 2 else "",
         ).strip()
         if expression.startswith("["):
-            offset = all(re.search(r"\[\s*[1-9]\d*\s*\]$", part) for part in _split_arguments(expression[1:-1]))
+            offset = all(
+                re.search(r"\[\s*[1-9]\d*\s*\]$", part) for part in _split_arguments(expression[1:-1])
+            )
         else:
             offset = bool(re.search(r"\[\s*[1-9]\d*\s*\]$", expression))
         if lookahead and not offset:
-            add("ERROR", "LOOKAHEAD_BIAS", "lookahead_on without a [1] offset reads future data", match.start())
+            add(
+                "ERROR",
+                "LOOKAHEAD_BIAS",
+                "lookahead_on without a [1] offset reads future data",
+                match.start(),
+            )
         elif not lookahead:
-            add("WARNING", "POSSIBLE_REPAINT", "Higher-timeframe values may repaint; use expression[1] with lookahead_on", match.start())
+            add(
+                "WARNING",
+                "POSSIBLE_REPAINT",
+                "Higher-timeframe values may repaint; use expression[1] with lookahead_on",
+                match.start(),
+            )
     for match in re.finditer(r"\[\s*-\s*\d+\s*\]", masked):
         add("ERROR", "NEGATIVE_OFFSET", "Negative history offsets read future bars", match.start())
     if re.search(r"calc_on_every_tick\s*=\s*true", masked):
-        add("WARNING", "INTRABAR_CALCULATION", "calc_on_every_tick behaves differently live than on historical bars")
+        add(
+            "WARNING",
+            "INTRABAR_CALCULATION",
+            "calc_on_every_tick behaves differently live than on historical bars",
+        )
     if re.search(r"process_orders_on_close\s*=\s*true", masked):
-        add("WARNING", "CLOSE_FILLS", "Filling at the signal bar's close is optimistic compared with live trading")
+        add(
+            "WARNING",
+            "CLOSE_FILLS",
+            "Filling at the signal bar's close is optimistic compared with live trading",
+        )
     if re.search(r"(?i)https?://|api[_-]?key|secret|password", source):
         add("ERROR", "POSSIBLE_SECRET", "The script contains a URL or a credential-like word")
     return findings

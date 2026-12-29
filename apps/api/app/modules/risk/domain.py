@@ -80,13 +80,13 @@ def evaluate_entry(request: EntryRequest, state: AccountState, limits: RiskLimit
     """
     age = state.now - request.signal_time
     drawdown = (
-        (state.peak_equity - state.equity) / state.peak_equity * HUNDRED
-        if state.peak_equity > ZERO
-        else ZERO
+        (state.peak_equity - state.equity) / state.peak_equity * HUNDRED if state.peak_equity > ZERO else ZERO
     )
     # Without a stop the whole notional is at risk.
     stop_pct = request.stop_loss_pct if request.stop_loss_pct else HUNDRED
-    no_stop_note = "" if request.stop_loss_pct else ". Without a percentage stop the full order value counts as risk"
+    no_stop_note = (
+        "" if request.stop_loss_pct else ". Without a percentage stop the full order value counts as risk"
+    )
     trade_risk = request.notional * stop_pct / HUNDRED + request.fee
     risk_pct = trade_risk / state.equity * HUNDRED if state.equity > ZERO else HUNDRED
     allowed = {symbol.upper() for symbol in limits.allowed_symbols}
@@ -103,27 +103,68 @@ def evaluate_entry(request: EntryRequest, state: AccountState, limits: RiskLimit
         ),
         (age < -CLOCK_SKEW, "SIGNAL_FROM_FUTURE", "Signal time is ahead of the server clock"),
         (not request.price_is_fresh, "STALE_MARKET_DATA", "No fresh market price is available"),
-        (bool(allowed) and request.symbol.upper() not in allowed, "SYMBOL_NOT_ALLOWED", f"{request.symbol} is not on the allowed list"),
+        (
+            bool(allowed) and request.symbol.upper() not in allowed,
+            "SYMBOL_NOT_ALLOWED",
+            f"{request.symbol} is not on the allowed list",
+        ),
         (
             not in_session(state.now.time(), limits.session_start_utc, limits.session_end_utc),
             "OUTSIDE_SESSION",
             "Outside the allowed trading session",
         ),
-        (request.is_short and not request.short_supported, "SHORT_NOT_SUPPORTED", f"{request.symbol} cannot be sold short"),
+        (
+            request.is_short and not request.short_supported,
+            "SHORT_NOT_SUPPORTED",
+            f"{request.symbol} cannot be sold short",
+        ),
         (request.notional <= ZERO, "ORDER_TOO_SMALL", "The order rounds to zero"),
-        (state.entries_today >= limits.max_daily_trades, "MAX_DAILY_TRADES", f"Daily entry limit of {limits.max_daily_trades} reached"),
-        (-state.realized_pnl_today >= limits.max_daily_loss, "MAX_DAILY_LOSS", f"Daily loss limit of {limits.max_daily_loss} reached"),
-        (drawdown >= limits.max_drawdown_pct, "MAX_DRAWDOWN", f"Drawdown is {drawdown:.2f}%; the limit is {limits.max_drawdown_pct}%"),
+        (
+            state.entries_today >= limits.max_daily_trades,
+            "MAX_DAILY_TRADES",
+            f"Daily entry limit of {limits.max_daily_trades} reached",
+        ),
+        (
+            -state.realized_pnl_today >= limits.max_daily_loss,
+            "MAX_DAILY_LOSS",
+            f"Daily loss limit of {limits.max_daily_loss} reached",
+        ),
+        (
+            drawdown >= limits.max_drawdown_pct,
+            "MAX_DRAWDOWN",
+            f"Drawdown is {drawdown:.2f}%; the limit is {limits.max_drawdown_pct}%",
+        ),
         (
             state.opens_new_position and state.open_positions >= limits.max_open_positions,
             "MAX_OPEN_POSITIONS",
             f"Open position limit of {limits.max_open_positions} reached",
         ),
-        (request.notional > limits.max_position_notional, "MAX_POSITION_SIZE", f"Order value {request.notional} exceeds {limits.max_position_notional}"),
-        (risk_pct > limits.max_risk_per_trade_pct, "MAX_RISK_PER_TRADE", f"Trade risks {risk_pct:.2f}% of equity; the limit is {limits.max_risk_per_trade_pct}%" + no_stop_note),
-        (state.symbol_exposure + request.notional > limits.max_symbol_exposure, "MAX_SYMBOL_EXPOSURE", "Symbol exposure limit exceeded"),
-        (state.total_exposure + request.notional > limits.max_total_exposure, "MAX_TOTAL_EXPOSURE", "Total exposure limit exceeded"),
-        (request.notional + request.fee > state.available, "INSUFFICIENT_BALANCE", f"Needs {request.notional + request.fee}; {state.available} is available"),
+        (
+            request.notional > limits.max_position_notional,
+            "MAX_POSITION_SIZE",
+            f"Order value {request.notional} exceeds {limits.max_position_notional}",
+        ),
+        (
+            risk_pct > limits.max_risk_per_trade_pct,
+            "MAX_RISK_PER_TRADE",
+            f"Trade risks {risk_pct:.2f}% of equity; the limit is {limits.max_risk_per_trade_pct}%"
+            + no_stop_note,
+        ),
+        (
+            state.symbol_exposure + request.notional > limits.max_symbol_exposure,
+            "MAX_SYMBOL_EXPOSURE",
+            "Symbol exposure limit exceeded",
+        ),
+        (
+            state.total_exposure + request.notional > limits.max_total_exposure,
+            "MAX_TOTAL_EXPOSURE",
+            "Total exposure limit exceeded",
+        ),
+        (
+            request.notional + request.fee > state.available,
+            "INSUFFICIENT_BALANCE",
+            f"Needs {request.notional + request.fee}; {state.available} is available",
+        ),
     ]
     snapshot = {
         "equity": str(state.equity),

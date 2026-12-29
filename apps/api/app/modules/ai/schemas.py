@@ -26,8 +26,20 @@ def _decimal_string(value: str) -> str:
 
 DecimalString = Annotated[str, AfterValidator(_decimal_string)]
 IndicatorType = Literal[
-    "EMA", "SMA", "RSI", "ATR", "MACD", "BOLLINGER", "VWAP", "SUPERTREND", "CPR", "ADX", "STOCHASTIC",
-    "HIGHEST", "LOWEST", "FIBONACCI",
+    "EMA",
+    "SMA",
+    "RSI",
+    "ATR",
+    "MACD",
+    "BOLLINGER",
+    "VWAP",
+    "SUPERTREND",
+    "CPR",
+    "ADX",
+    "STOCHASTIC",
+    "HIGHEST",
+    "LOWEST",
+    "FIBONACCI",
 ]
 Side = Literal["LONG", "SHORT"]
 TIMEFRAME = r"^\d{1,3}[mhDWM]$"
@@ -43,9 +55,13 @@ class Parameter(Strict):
 
 
 class Indicator(Strict):
-    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,30}$", description="Short unique identifier, for example ema9")
+    id: str = Field(
+        pattern=r"^[a-z][a-z0-9_]{0,30}$", description="Short unique identifier, for example ema9"
+    )
     type: IndicatorType
-    timeframe: str | None = Field(pattern=TIMEFRAME, description="Only when it differs from the chart timeframe")
+    timeframe: str | None = Field(
+        pattern=TIMEFRAME, description="Only when it differs from the chart timeframe"
+    )
     parameters: list[Parameter]
 
 
@@ -156,7 +172,9 @@ class StrategySpecification(Strict):
         if (self.direction != "BOTH" and sides - {self.direction}) or (
             self.market_type == "SPOT" and "SHORT" in sides and not supports_short(self.symbols[0])
         ):
-            raise ValueError("entry rules conflict with the direction or with a spot market, which cannot be shorted")
+            raise ValueError(
+                "entry rules conflict with the direction or with a spot market, which cannot be shorted"
+            )
         return self
 
 

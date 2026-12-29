@@ -12,7 +12,9 @@ from app.workers.outbox import drain, monitor_market
 
 async def ledger_matches(trader):
     account = (await trader.ok("GET", "/accounts"))[0]
-    total = await trader.world.scalar("SELECT sum(amount) FROM ledger_entries WHERE account_id = :id", id=UUID(account["id"]))
+    total = await trader.world.scalar(
+        "SELECT sum(amount) FROM ledger_entries WHERE account_id = :id", id=UUID(account["id"])
+    )
     assert D(account["cash_balance"]) == total
     return total
 
@@ -23,7 +25,13 @@ async def test_entry_and_exit_reconcile_with_the_ledger_and_the_dashboard(world)
 
     event = await live.signal("ENTER_LONG", "100")
     assert event["status"] == "EXECUTED"
-    assert [step["status"] for step in event["timeline"]] == ["RECEIVED", "VALIDATED", "QUEUED", "PROCESSING", "EXECUTED"]
+    assert [step["status"] for step in event["timeline"]] == [
+        "RECEIVED",
+        "VALIDATED",
+        "QUEUED",
+        "PROCESSING",
+        "EXECUTED",
+    ]
     position = (await trader.ok("GET", "/positions"))[0]
     # 2 bps spread and 2 bps slippage: 1 bp + 2 bps against the trader.
     assert D(position["entry_price"]) == D("100.03")
@@ -64,7 +72,9 @@ async def test_duplicate_alerts_execute_once(world):
 async def test_concurrent_signals_cannot_exceed_account_limits(world):
     trader = await world.user()
     settings = await trader.ok("GET", f"/risk/settings?account_id={trader.account['id']}")
-    body = {k: v for k, v in settings.items() if k not in ("account_id", "updated_at")} | {"max_open_positions": 2}
+    body = {k: v for k, v in settings.items() if k not in ("account_id", "updated_at")} | {
+        "max_open_positions": 2
+    }
     await trader.ok("PUT", f"/risk/settings?account_id={trader.account['id']}", json=body)
     deployments = [await trader.deploy() for _ in range(4)]
     for live in deployments:
@@ -127,7 +137,9 @@ async def test_the_kill_switch_blocks_entries_but_not_exits(world):
     other = await trader.deploy()
     assert (await other.signal("ENTER_LONG", "100"))["error_code"] == "ENTRIES_FROZEN"
     assert (await live.signal("EXIT_LONG", "99"))["status"] == "EXECUTED"
-    refused = await trader.call("POST", "/risk/kill-switch", json={"scope": "GLOBAL", "enabled": True, "confirm": True})
+    refused = await trader.call(
+        "POST", "/risk/kill-switch", json={"scope": "GLOBAL", "enabled": True, "confirm": True}
+    )
     assert refused.status_code == 403
 
 
@@ -143,7 +155,9 @@ async def test_the_kill_switch_blocks_entries_but_not_exits(world):
 async def test_bad_signals_are_logged_and_not_executed(world, changes, code):
     trader = await world.user()
     live = await trader.deploy()
-    response = await world.http.post(live.path, json=live.body("ENTER_LONG", "100", event_id="fixable") | changes)
+    response = await world.http.post(
+        live.path, json=live.body("ENTER_LONG", "100", event_id="fixable") | changes
+    )
     assert response.status_code == 202
     assert response.json()["error_code"] == code
     assert await world.process() == 0
@@ -171,7 +185,9 @@ async def test_expired_and_out_of_order_signals_are_rejected(world):
 
 async def test_reversal_closes_then_opens(world):
     trader = await world.user()
-    live = await trader.deploy("EMA 9 and EMA 21 crossover, long and short, BINANCE:BTCUSDT.P, 1h, 10% of equity, stop loss 2%, take profit 5%")
+    live = await trader.deploy(
+        "EMA 9 and EMA 21 crossover, long and short, BINANCE:BTCUSDT.P, 1h, 10% of equity, stop loss 2%, take profit 5%"
+    )
     await live.signal("ENTER_LONG", "100")
     assert (await live.signal("ENTER_SHORT", "105"))["status"] == "EXECUTED"
     position = (await trader.ok("GET", "/positions"))[0]
@@ -270,6 +286,10 @@ async def test_manual_close_needs_confirmation(world):
     live = await trader.deploy()
     await live.signal("ENTER_LONG", "100")
     position = (await trader.ok("GET", "/positions"))[0]
-    assert (await trader.call("POST", f"/positions/{position['id']}/close", json={"confirm": False})).status_code == 422
+    assert (
+        await trader.call("POST", f"/positions/{position['id']}/close", json={"confirm": False})
+    ).status_code == 422
     await trader.ok("POST", f"/positions/{position['id']}/close", json={"confirm": True})
-    assert (await trader.call("POST", f"/positions/{position['id']}/close", json={"confirm": True})).status_code == 409
+    assert (
+        await trader.call("POST", f"/positions/{position['id']}/close", json={"confirm": True})
+    ).status_code == 409

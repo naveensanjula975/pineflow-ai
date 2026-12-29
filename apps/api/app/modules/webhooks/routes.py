@@ -98,7 +98,12 @@ async def _after_ingest(redis: Redis, workspace_id: UUID, queued: bool) -> None:
 
 @router.post("/deployments/{deployment_id}/test-signal", status_code=202)
 async def send_test_signal(
-    deployment_id: UUID, body: TestSignal, tenant: TenantDep, session: SessionDep, redis: RedisDep, background: BackgroundTasks
+    deployment_id: UUID,
+    body: TestSignal,
+    tenant: TenantDep,
+    session: SessionDep,
+    redis: RedisDep,
+    background: BackgroundTasks,
 ) -> ReceiptResponse:
     """Send a signal through the same intake path as TradingView, marked as TEST."""
     deployment = await session.scalar(
@@ -184,4 +189,6 @@ async def get_event(event_id: UUID, tenant: TenantDep, session: SessionDep) -> E
         select(Order.id).where(Order.webhook_event_id == event_id, Order.workspace_id == tenant.workspace_id)
     )
     event = row[0]
-    return EventDetail(**_summary(*row), payload=event.payload, timeline=event.timeline, order_ids=list(orders))
+    return EventDetail(
+        **_summary(*row), payload=event.payload, timeline=event.timeline, order_ids=list(orders)
+    )

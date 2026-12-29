@@ -64,7 +64,18 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     api = APIRouter(prefix="/api/v1")
     for router in (
-        auth, conversations, ai, strategies, deployments, webhooks, backtesting, trading, risk, analytics, notifications, system,
+        auth,
+        conversations,
+        ai,
+        strategies,
+        deployments,
+        webhooks,
+        backtesting,
+        trading,
+        risk,
+        analytics,
+        notifications,
+        system,
     ):
         api.include_router(router)
     app.include_router(api)

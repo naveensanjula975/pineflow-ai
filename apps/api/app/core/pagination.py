@@ -24,7 +24,9 @@ class PageQuery:
 PageParams = Annotated[PageQuery, Depends()]
 
 
-async def paginate(session: AsyncSession, query: Select[Any], page: PageQuery) -> tuple[Sequence[Row[Any]], int]:
+async def paginate(
+    session: AsyncSession, query: Select[Any], page: PageQuery
+) -> tuple[Sequence[Row[Any]], int]:
     total = await session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
     rows = (await session.execute(query.limit(page.limit).offset(page.offset))).all()
     return rows, total or 0

@@ -6,11 +6,11 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
+from alembic import command
 from app.core.config import get_settings
 from app.core.redis import create_redis
 from app.database.models import Base, utcnow
@@ -59,7 +59,9 @@ class World:
 
     async def user(self) -> "Trader":
         email = f"{uuid4().hex}@example.com"
-        token = (await self.http.post("/api/v1/auth/demo-login", json={"email": email})).json()["access_token"]
+        token = (await self.http.post("/api/v1/auth/demo-login", json={"email": email})).json()[
+            "access_token"
+        ]
         trader = Trader(self, {"Authorization": f"Bearer {token}"})
         await trader.ok("PATCH", "/users/profile", json={"accept_risk_disclosure": True})
         trader.account = (await trader.ok("GET", "/accounts"))[0]
@@ -83,16 +85,28 @@ class Trader:
     async def generate(self, prompt: str = PROMPT) -> dict[str, Any]:
         conversation = await self.ok("POST", "/conversations", json={})
         spec = await self.ok(
-            "POST", "/ai/extract-specification", json={"conversation_id": conversation["id"], "message": prompt}
+            "POST",
+            "/ai/extract-specification",
+            json={"conversation_id": conversation["id"], "message": prompt},
         )
         return await self.ok(
-            "POST", "/ai/generate-pine",
-            json={"conversation_id": conversation["id"], "specification_message_id": spec["id"], "acknowledge_open_questions": True},
+            "POST",
+            "/ai/generate-pine",
+            json={
+                "conversation_id": conversation["id"],
+                "specification_message_id": spec["id"],
+                "acknowledge_open_questions": True,
+            },
         )
 
     async def deploy(self, prompt: str = PROMPT, **options: Any) -> "Deployed":
         version = (await self.generate(prompt))["version"]
-        body = {"strategy_version_id": version["id"], "account_id": self.account["id"], "confirm": True, **options}
+        body = {
+            "strategy_version_id": version["id"],
+            "account_id": self.account["id"],
+            "confirm": True,
+            **options,
+        }
         created = await self.ok("POST", "/deployments", json=body)
         return Deployed(self, created["deployment"], created["webhook"])
 
@@ -107,7 +121,15 @@ class Deployed:
     def path(self) -> str:
         return "/api/v1" + self.webhook["webhook_url"].split("/api/v1")[1]
 
-    def body(self, action: str, price: str, *, event_id: str | None = None, at: datetime | None = None, **extra: Any) -> dict:
+    def body(
+        self,
+        action: str,
+        price: str,
+        *,
+        event_id: str | None = None,
+        at: datetime | None = None,
+        **extra: Any,
+    ) -> dict:
         return {
             "schema_version": 1,
             "deployment_id": self.deployment["id"],

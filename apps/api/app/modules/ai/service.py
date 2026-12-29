@@ -17,7 +17,9 @@ MAX_CONTEXT_CHARS = 60_000
 
 async def get_conversation(session: AsyncSession, tenant: Tenant, conversation_id: UUID) -> Conversation:
     conversation = await session.scalar(
-        select(Conversation).where(Conversation.id == conversation_id, Conversation.workspace_id == tenant.workspace_id)
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.workspace_id == tenant.workspace_id
+        )
     )
     if conversation is None:
         raise not_found("Conversation")
@@ -49,11 +51,22 @@ async def load_turns(session: AsyncSession, conversation: Conversation) -> list[
 
 
 def add_message(
-    session: AsyncSession, conversation: Conversation, role: str, content: str, kind: str = "TEXT", payload: dict | None = None
+    session: AsyncSession,
+    conversation: Conversation,
+    role: str,
+    content: str,
+    kind: str = "TEXT",
+    payload: dict | None = None,
 ) -> Message:
     message = Message(
-        id=uuid4(), workspace_id=conversation.workspace_id, conversation_id=conversation.id,
-        role=role, kind=kind, content=content, payload=payload, created_at=utcnow(),
+        id=uuid4(),
+        workspace_id=conversation.workspace_id,
+        conversation_id=conversation.id,
+        role=role,
+        kind=kind,
+        content=content,
+        payload=payload,
+        created_at=utcnow(),
     )
     session.add(message)
     conversation.updated_at = utcnow()
@@ -79,15 +92,24 @@ async def tracked_request(
     """
     midnight = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     used = await session.scalar(
-        select(func.count()).select_from(AiGenerationRequest).where(
-            AiGenerationRequest.workspace_id == tenant.workspace_id, AiGenerationRequest.created_at >= midnight
+        select(func.count())
+        .select_from(AiGenerationRequest)
+        .where(
+            AiGenerationRequest.workspace_id == tenant.workspace_id,
+            AiGenerationRequest.created_at >= midnight,
         )
     )
     if (used or 0) >= get_settings().ai_daily_request_limit:
         raise AppError("AI_DAILY_LIMIT", "This workspace has reached today's AI request limit", 429)
     request = AiGenerationRequest(
-        id=uuid4(), workspace_id=tenant.workspace_id, user_id=tenant.user.id, conversation_id=conversation_id,
-        kind=kind, provider=provider.name, model=provider.model, status="RUNNING",
+        id=uuid4(),
+        workspace_id=tenant.workspace_id,
+        user_id=tenant.user.id,
+        conversation_id=conversation_id,
+        kind=kind,
+        provider=provider.name,
+        model=provider.model,
+        status="RUNNING",
     )
     session.add(request)
     await session.commit()
@@ -107,8 +129,12 @@ async def tracked_request(
         request.completed_at = utcnow()
         session.add(
             AiUsageRecord(
-                workspace_id=tenant.workspace_id, request_id=request_id, model=usage.model,
-                input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, cost_usd=_cost(usage),
+                workspace_id=tenant.workspace_id,
+                request_id=request_id,
+                model=usage.model,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cost_usd=_cost(usage),
             )
         )
         await session.commit()

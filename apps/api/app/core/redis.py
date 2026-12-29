@@ -14,7 +14,9 @@ logger = logging.getLogger(__name__)
 
 
 def create_redis() -> Redis:
-    return Redis.from_url(get_settings().redis_url, decode_responses=True, socket_timeout=2, socket_connect_timeout=2)
+    return Redis.from_url(
+        get_settings().redis_url, decode_responses=True, socket_timeout=2, socket_connect_timeout=2
+    )
 
 
 async def enforce_rate_limit(redis: Redis, scope: str, identity: str, limit: int, window: int = 60) -> None:

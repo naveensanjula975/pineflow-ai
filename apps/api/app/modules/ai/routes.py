@@ -64,7 +64,9 @@ async def provider_info(request: Request, _: TenantDep) -> dict[str, Any]:
 
 
 @router.post("/chat")
-async def chat(body: ChatRequest, request: Request, tenant: TenantDep, session: SessionDep, redis: RedisDep) -> StreamingResponse:
+async def chat(
+    body: ChatRequest, request: Request, tenant: TenantDep, session: SessionDep, redis: RedisDep
+) -> StreamingResponse:
     """Server-sent events: ``delta`` with text, then ``done`` with the saved message or ``error``."""
     await enforce_rate_limit(redis, "ai", str(tenant.user.id), limit=10)
     provider = _provider(request)
@@ -115,7 +117,9 @@ async def extract_specification(
     questions = specification.unresolved_questions
     prefix = "[Mock AI] " if provider.name == "mock" else ""
     summary = f"{prefix}Here is my reading of your strategy." + (
-        " Before it is ready I need answers to:\n" + "\n".join(f"- {question}" for question in questions) if questions else ""
+        " Before it is ready I need answers to:\n" + "\n".join(f"- {question}" for question in questions)
+        if questions
+        else ""
     )
     saved = add_message(
         session, conversation, "ASSISTANT", summary, "SPECIFICATION", specification.model_dump(mode="json")
@@ -147,7 +151,9 @@ async def generate_pine(
         raise AppError("SPECIFICATION_INCOMPLETE", "Add at least one entry rule first", 422)
     if specification.unresolved_questions and not body.acknowledge_open_questions:
         raise AppError(
-            "OPEN_QUESTIONS", "Answer the open questions, or accept the stated assumptions", 409,
+            "OPEN_QUESTIONS",
+            "Answer the open questions, or accept the stated assumptions",
+            409,
             specification.unresolved_questions,
         )
     async with tracked_request(session, tenant, provider, "GENERATE", conversation.id) as usage:
@@ -155,8 +161,12 @@ async def generate_pine(
 
     if conversation.strategy_id is None:
         strategy = Strategy(
-            id=uuid4(), workspace_id=tenant.workspace_id, created_by=tenant.user.id,
-            name=specification.name, description=specification.description, status="GENERATED",
+            id=uuid4(),
+            workspace_id=tenant.workspace_id,
+            created_by=tenant.user.id,
+            name=specification.name,
+            description=specification.description,
+            status="GENERATED",
         )
         session.add(strategy)
         await session.flush()
@@ -164,16 +174,28 @@ async def generate_pine(
     else:
         strategy = await get_strategy(session, tenant, conversation.strategy_id, lock=True)
     version = await add_version(
-        session, tenant, strategy, specification=source.payload, pine_script=result.pine_script,
-        change_summary=result.change_summary, provider=provider.name, model=usage.model,
+        session,
+        tenant,
+        strategy,
+        specification=source.payload,
+        pine_script=result.pine_script,
+        change_summary=result.change_summary,
+        provider=provider.name,
+        model=usage.model,
     )
     message = add_message(
-        session, conversation, "ASSISTANT", f"Saved as version {version.version_number}. {result.change_summary}",
-        "CODE", {"version_id": str(version.id), "version_number": version.version_number},
+        session,
+        conversation,
+        "ASSISTANT",
+        f"Saved as version {version.version_number}. {result.change_summary}",
+        "CODE",
+        {"version_id": str(version.id), "version_number": version.version_number},
     )
     await session.commit()
     return GenerationResponse(
-        strategy_id=strategy.id, version=VersionOut.model_validate(version), message=MessageOut.model_validate(message)
+        strategy_id=strategy.id,
+        version=VersionOut.model_validate(version),
+        message=MessageOut.model_validate(message),
     )
 
 
@@ -194,14 +216,27 @@ async def fix_pine(
         result = await provider.fix_pine(specification, parent.pine_script, body.compiler_errors, usage)
     strategy = await get_strategy(session, tenant, parent.strategy_id, lock=True)
     version = await add_version(
-        session, tenant, strategy, specification=parent.specification, pine_script=result.pine_script,
-        change_summary=result.change_summary, parent_id=parent.id, provider=provider.name, model=usage.model,
+        session,
+        tenant,
+        strategy,
+        specification=parent.specification,
+        pine_script=result.pine_script,
+        change_summary=result.change_summary,
+        parent_id=parent.id,
+        provider=provider.name,
+        model=usage.model,
     )
     message = add_message(
-        session, conversation, "ASSISTANT", f"Saved the fix as version {version.version_number}. {result.change_summary}",
-        "CODE", {"version_id": str(version.id), "version_number": version.version_number},
+        session,
+        conversation,
+        "ASSISTANT",
+        f"Saved the fix as version {version.version_number}. {result.change_summary}",
+        "CODE",
+        {"version_id": str(version.id), "version_number": version.version_number},
     )
     await session.commit()
     return GenerationResponse(
-        strategy_id=strategy.id, version=VersionOut.model_validate(version), message=MessageOut.model_validate(message)
+        strategy_id=strategy.id,
+        version=VersionOut.model_validate(version),
+        message=MessageOut.model_validate(message),
     )
