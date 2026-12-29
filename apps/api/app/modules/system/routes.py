@@ -122,5 +122,5 @@ async def dashboard_updates(socket: WebSocket) -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
     try:
         await socket.close()
-    except RuntimeError:
+    except (RuntimeError, WebSocketDisconnect):
         pass  # The client had already gone.
