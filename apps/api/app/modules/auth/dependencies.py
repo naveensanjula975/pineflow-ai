@@ -23,7 +23,8 @@ async def get_session(connection: HTTPConnection) -> AsyncIterator[AsyncSession]
 
 
 def get_redis(connection: HTTPConnection) -> Redis:
-    return connection.app.state.redis
+    redis: Redis = connection.app.state.redis
+    return redis
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
