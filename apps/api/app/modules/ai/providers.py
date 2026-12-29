@@ -2,9 +2,10 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Protocol, TypeVar
+from typing import Any, ClassVar, Protocol, TypeVar, cast
 
 import anthropic
+from anthropic.types.beta import BetaMessageParam
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
@@ -86,6 +87,10 @@ def _first_message(error: ValidationError) -> str:
     return f"{'.'.join(map(str, first['loc'])) or 'specification'}: {first['msg']}"
 
 
+def _messages(turns: list[Turn]) -> list[BetaMessageParam]:
+    return [cast(BetaMessageParam, {"role": role, "content": text}) for role, text in turns]
+
+
 class AnthropicProvider:
     name = "anthropic"
     # Claude re-runs a request on another model if a safety classifier declines it.
@@ -111,7 +116,7 @@ class AnthropicProvider:
                 max_tokens=16_000,
                 system=prompts.CHAT,
                 output_config={"effort": "medium"},
-                messages=[{"role": role, "content": text} for role, text in turns],
+                messages=_messages(turns),
                 **self._FALLBACK,
             ) as stream:
                 async for text in stream.text_stream:
@@ -127,11 +132,13 @@ class AnthropicProvider:
         self,
         output: type[ModelT],
         system: str,
-        content: list[dict[str, Any]] | str,
+        content: list[BetaMessageParam] | str,
         usage: Usage,
         max_tokens: int,
     ) -> ModelT:
-        messages = content if isinstance(content, list) else [{"role": "user", "content": content}]
+        messages: list[BetaMessageParam] = (
+            content if isinstance(content, list) else [{"role": "user", "content": content}]
+        )
         problem = ""
         for _ in range(2):  # One retry when the output does not satisfy the schema or our own rules.
             try:
@@ -163,7 +170,7 @@ class AnthropicProvider:
         )
 
     async def extract_specification(self, turns: list[Turn], usage: Usage) -> StrategySpecification:
-        messages = [{"role": role, "content": text} for role, text in turns]
+        messages = _messages(turns)
         return await self._structured(StrategySpecification, prompts.EXTRACT, messages, usage, 16_000)
 
     async def generate_pine(self, specification: StrategySpecification, usage: Usage) -> PineGeneration:
