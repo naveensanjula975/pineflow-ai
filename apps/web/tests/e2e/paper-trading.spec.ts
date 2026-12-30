@@ -8,7 +8,9 @@ interface Webhook { url: string; deploymentId: string; versionId: string }
 /** Demo sign-in, specification, confirmation, code, and a running paper deployment. */
 async function deployStrategy(page: Page): Promise<Webhook> {
   await page.goto("/login");
-  await page.getByLabel("Demo email").fill(`e2e-${crypto.randomUUID()}@example.com`);
+  const email = page.getByLabel("Demo email");
+  await expect(email).toHaveValue("demo@example.com"); // Set once the page is interactive; typing earlier mixes both values.
+  await email.fill(`e2e-${crypto.randomUUID()}@example.com`);
   await page.getByRole("button", { name: "Continue with demo account" }).click();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Accept and continue" }).click();
@@ -25,6 +27,7 @@ async function deployStrategy(page: Page): Promise<Webhook> {
   await page.getByRole("button", { name: "Start paper trading" }).click();
 
   const setup = page.getByRole("dialog", { name: "Connect TradingView" });
+  await expect(setup.locator("pre").nth(1)).toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-/); // allTextContents does not wait.
   const [url, message] = await setup.locator("pre").allTextContents();
   const [deploymentId, versionId] = message!.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)!;
   await setup.getByRole("button", { name: "Close" }).click();
