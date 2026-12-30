@@ -20,8 +20,8 @@ def test_imports_the_sample_file():
 def test_newer_column_names_and_unicode_minus():
     text = (
         "Trade number,Type,Date and time,Signal,Price USD,Size (qty),Net P&L USD\n"
-        "1,Exit short,2026-01-05 14:30,x,\"1,105.00\",10,\u221248.00\n"
-        "1,Entry short,2026-01-05 10:15,x,\"1,100.00\",10,\u221248.00\n"
+        '1,Exit short,2026-01-05 14:30,x,"1,105.00",10,\u221248.00\n'
+        '1,Entry short,2026-01-05 10:15,x,"1,100.00",10,\u221248.00\n'
     )
     trade = parse_trades_csv(text).trades[0]
     assert (trade.direction, trade.entry_price, trade.net_profit) == ("SHORT", D(1100), D(-48))

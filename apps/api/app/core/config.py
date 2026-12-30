@@ -38,7 +38,11 @@ class Settings(BaseSettings):
     demo_jwt_secret: SecretStr | None = None
 
     @field_validator(
-        "anthropic_api_key", "ai_input_cost_per_mtok", "ai_output_cost_per_mtok", "demo_jwt_secret", mode="before"
+        "anthropic_api_key",
+        "ai_input_cost_per_mtok",
+        "ai_output_cost_per_mtok",
+        "demo_jwt_secret",
+        mode="before",
     )
     @classmethod
     def empty_means_unset(cls, value: object) -> object:
@@ -63,7 +67,9 @@ class Settings(BaseSettings):
                     "DEMO_MODE must be false": self.demo_mode,
                     "SUPABASE_URL is required": not self.supabase_url,
                     "AI_PROVIDER must not be mock": self.ai_provider == "mock",
-                    "WEBHOOK_PUBLIC_BASE_URL must use https": not self.webhook_public_base_url.startswith("https://"),
+                    "WEBHOOK_PUBLIC_BASE_URL must use https": not self.webhook_public_base_url.startswith(
+                        "https://"
+                    ),
                     "APP_URL must use https": not self.app_url.startswith("https://"),
                 }.items()
                 if bad

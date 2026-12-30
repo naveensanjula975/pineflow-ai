@@ -17,7 +17,10 @@ vi.mock("@/hooks/use-live-updates", () => ({ useLiveUpdates: () => "live" }));
 vi.mock("@/lib/api", () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), demoEnabled: true, supabase: null, getToken: vi.fn() }));
 
-beforeEach(() => vi.mocked(api.get).mockReturnValue(new Promise(() => {})));
+// Braces matter: Vitest runs a function returned from beforeEach as cleanup, and a mock is a function.
+beforeEach(() => {
+  vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+});
 
 describe("protected routes", () => {
   it("sends signed-out visitors to sign-in and shows nothing", async () => {

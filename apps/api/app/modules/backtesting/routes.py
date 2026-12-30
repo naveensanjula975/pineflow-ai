@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
 from app.core.errors import AppError, not_found
 from app.core.pagination import Page, PageParams, paginate
@@ -42,7 +42,7 @@ class BacktestDetail(BacktestOut):
     equity_curve: list[CurvePoint]
 
 
-def _query(tenant: Tenant):  # type: ignore[no-untyped-def]
+def _query(tenant: Tenant) -> Select[BacktestRun, UUID, str, int]:
     return (
         select(BacktestRun, Strategy.id, Strategy.name, StrategyVersion.version_number)
         .join(StrategyVersion, StrategyVersion.id == BacktestRun.strategy_version_id)
@@ -53,9 +53,16 @@ def _query(tenant: Tenant):  # type: ignore[no-untyped-def]
 
 def _fields(run: BacktestRun, strategy_id: UUID, name: str, number: int) -> dict[str, Any]:
     return {
-        "id": run.id, "strategy_id": strategy_id, "strategy_name": name, "strategy_version_id": run.strategy_version_id,
-        "version_number": number, "filename": run.filename, "currency": run.currency,
-        "initial_capital": run.initial_capital, "metrics": run.metrics, "created_at": run.created_at,
+        "id": run.id,
+        "strategy_id": strategy_id,
+        "strategy_name": name,
+        "strategy_version_id": run.strategy_version_id,
+        "version_number": number,
+        "filename": run.filename,
+        "currency": run.currency,
+        "initial_capital": run.initial_capital,
+        "metrics": run.metrics,
+        "created_at": run.created_at,
     }
 
 
@@ -90,16 +97,28 @@ async def import_backtest(
     metrics["net_profit_pct"] = str(stats["net_pnl"] / initial_capital * 100)
     metrics["open_trades_skipped"] = result.open_trades_skipped
     run = BacktestRun(
-        id=uuid4(), workspace_id=tenant.workspace_id, strategy_version_id=version.id,
-        filename=(file.filename or "trades.csv")[:200], currency=result.currency, initial_capital=initial_capital, metrics=metrics,
+        id=uuid4(),
+        workspace_id=tenant.workspace_id,
+        strategy_version_id=version.id,
+        filename=(file.filename or "trades.csv")[:200],
+        currency=result.currency,
+        initial_capital=initial_capital,
+        metrics=metrics,
     )
     session.add(run)
     await session.flush()
     session.add_all(
         BacktestTrade(
-            workspace_id=tenant.workspace_id, backtest_run_id=run.id, trade_number=trade.number, direction=trade.direction,
-            entry_time=trade.entry_time, exit_time=trade.exit_time, entry_price=trade.entry_price,
-            exit_price=trade.exit_price, quantity=trade.quantity, net_profit=trade.net_profit,
+            workspace_id=tenant.workspace_id,
+            backtest_run_id=run.id,
+            trade_number=trade.number,
+            direction=trade.direction,
+            entry_time=trade.entry_time,
+            exit_time=trade.exit_time,
+            entry_price=trade.entry_price,
+            exit_price=trade.exit_price,
+            quantity=trade.quantity,
+            net_profit=trade.net_profit,
         )
         for trade in ordered
     )

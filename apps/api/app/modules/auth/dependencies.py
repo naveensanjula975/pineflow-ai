@@ -23,7 +23,8 @@ async def get_session(connection: HTTPConnection) -> AsyncIterator[AsyncSession]
 
 
 def get_redis(connection: HTTPConnection) -> Redis:
-    return connection.app.state.redis
+    redis: Redis = connection.app.state.redis
+    return redis
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -44,7 +45,9 @@ class Tenant:
 async def authenticate(session: AsyncSession, token: str, workspace_id: UUID | None) -> Tenant:
     """Resolve the user and workspace, then scope the database session to that workspace."""
     user = await get_or_create_user(session, await verify_token(token))
-    query = select(WorkspaceMember).where(WorkspaceMember.user_id == user.id).order_by(WorkspaceMember.created_at)
+    query = (
+        select(WorkspaceMember).where(WorkspaceMember.user_id == user.id).order_by(WorkspaceMember.created_at)
+    )
     if workspace_id:
         query = query.where(WorkspaceMember.workspace_id == workspace_id)
     member = (await session.scalars(query.limit(1))).first()

@@ -77,7 +77,9 @@ class DecisionOut(BaseModel):
 
 async def _profile(session: AsyncSession, tenant: Tenant, account_id: UUID) -> RiskProfile:
     profile = await session.scalar(
-        select(RiskProfile).where(RiskProfile.account_id == account_id, RiskProfile.workspace_id == tenant.workspace_id)
+        select(RiskProfile).where(
+            RiskProfile.account_id == account_id, RiskProfile.workspace_id == tenant.workspace_id
+        )
     )
     if profile is None:
         raise not_found("Account")
@@ -90,13 +92,23 @@ async def read_settings(account_id: UUID, tenant: TenantDep, session: SessionDep
 
 
 @router.put("/settings", response_model=RiskSettingsOut)
-async def update_settings(account_id: UUID, body: RiskSettings, tenant: TenantDep, session: SessionDep) -> RiskProfile:
+async def update_settings(
+    account_id: UUID, body: RiskSettings, tenant: TenantDep, session: SessionDep
+) -> RiskProfile:
     tenant.require_admin()
     profile = await _profile(session, tenant, account_id)
     await lock_account(session, account_id)
     for name, value in body.model_dump().items():
         setattr(profile, name, value)
-    audit(session, tenant.workspace_id, tenant.user.id, "RISK_SETTINGS_CHANGED", "account", account_id, **body.model_dump(mode="json"))
+    audit(
+        session,
+        tenant.workspace_id,
+        tenant.user.id,
+        "RISK_SETTINGS_CHANGED",
+        "account",
+        account_id,
+        **body.model_dump(mode="json"),
+    )
     await session.commit()
     return profile
 
@@ -112,15 +124,22 @@ async def read_kill_switch(tenant: TenantDep, session: SessionDep) -> KillSwitch
 
 
 @router.post("/kill-switch")
-async def set_kill_switch(body: KillSwitch, tenant: TenantDep, session: SessionDep, redis: RedisDep) -> KillSwitchState:
+async def set_kill_switch(
+    body: KillSwitch, tenant: TenantDep, session: SessionDep, redis: RedisDep
+) -> KillSwitchState:
     """Freeze or allow new entries. Exits and protective stops always keep working."""
     if body.scope == "GLOBAL":
         if not tenant.user.is_platform_admin:
-            raise AppError("FORBIDDEN", "Only a platform administrator can change the global kill switch", 403)
+            raise AppError(
+                "FORBIDDEN", "Only a platform administrator can change the global kill switch", 403
+            )
         value = {"enabled": body.enabled, "by": str(tenant.user.id)}
         await session.execute(
-            insert(SystemSetting).values(key=KILL_SWITCH_KEY, value=value)
-            .on_conflict_do_update(index_elements=[SystemSetting.key], set_={"value": value, "updated_at": utcnow()})
+            insert(SystemSetting)
+            .values(key=KILL_SWITCH_KEY, value=value)
+            .on_conflict_do_update(
+                index_elements=[SystemSetting.key], set_={"value": value, "updated_at": utcnow()}
+            )
         )
     else:
         if body.account_id is None:
@@ -128,15 +147,23 @@ async def set_kill_switch(body: KillSwitch, tenant: TenantDep, session: SessionD
         await _profile(session, tenant, body.account_id)
         account = await lock_account(session, body.account_id)
         account.entries_frozen = body.enabled
-    audit(session, tenant.workspace_id, tenant.user.id, "KILL_SWITCH_ON" if body.enabled else "KILL_SWITCH_OFF",
-          body.scope.lower(), body.account_id or "global")
+    audit(
+        session,
+        tenant.workspace_id,
+        tenant.user.id,
+        "KILL_SWITCH_ON" if body.enabled else "KILL_SWITCH_OFF",
+        body.scope.lower(),
+        body.account_id or "global",
+    )
     await session.commit()
     await publish_changes(redis, tenant.workspace_id, ["accounts", "risk"])
     return await read_kill_switch(tenant, session)
 
 
 @router.get("/decisions")
-async def list_decisions(tenant: TenantDep, session: SessionDep, page: PageParams, approved: bool | None = None) -> Page[DecisionOut]:
+async def list_decisions(
+    tenant: TenantDep, session: SessionDep, page: PageParams, approved: bool | None = None
+) -> Page[DecisionOut]:
     query = select(RiskDecisionRecord).where(RiskDecisionRecord.workspace_id == tenant.workspace_id)
     if approved is not None:
         query = query.where(RiskDecisionRecord.approved.is_(approved))

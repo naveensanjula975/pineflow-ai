@@ -11,7 +11,14 @@ from app.core.errors import AppError, not_found
 from app.core.pagination import Page, PageParams, paginate
 from app.database.models import Conversation, Position, Strategy, StrategyDeployment, StrategyVersion, Trade
 from app.modules.auth.dependencies import SessionDep, TenantDep
-from app.modules.strategies.service import add_version, archive, confirm_compiled, get_strategy, get_version, refresh_status
+from app.modules.strategies.service import (
+    add_version,
+    archive,
+    confirm_compiled,
+    get_strategy,
+    get_version,
+    refresh_status,
+)
 
 router = APIRouter(prefix="/strategies", tags=["Strategies"])
 
@@ -90,7 +97,9 @@ async def _describe(session: SessionDep, strategies: list[Strategy]) -> list[Str
         )
     }
     deployments: dict[UUID, list[StrategyDeployment]] = {}
-    for deployment in await session.scalars(select(StrategyDeployment).where(StrategyDeployment.strategy_id.in_(ids))):
+    for deployment in await session.scalars(
+        select(StrategyDeployment).where(StrategyDeployment.strategy_id.in_(ids))
+    ):
         deployments.setdefault(deployment.strategy_id, []).append(deployment)
     pnls: dict[UUID, list[Decimal]] = {}
     for strategy_id, net in await session.execute(
@@ -126,16 +135,24 @@ async def _describe(session: SessionDep, strategies: list[Strategy]) -> list[Str
         signals = [d.last_signal_time for d in running if d.last_signal_time]
         result.append(
             StrategyOut(
-                id=strategy.id, name=strategy.name, description=strategy.description, status=strategy.status,
-                created_at=strategy.created_at, updated_at=strategy.updated_at,
+                id=strategy.id,
+                name=strategy.name,
+                description=strategy.description,
+                status=strategy.status,
+                created_at=strategy.created_at,
+                updated_at=strategy.updated_at,
                 latest_version=version.version_number if version else None,
-                market_type=spec.get("market_type"), symbol=(spec.get("symbols") or [None])[0], timeframe=spec.get("timeframe"),
+                market_type=spec.get("market_type"),
+                symbol=(spec.get("symbols") or [None])[0],
+                timeframe=spec.get("timeframe"),
                 modes=sorted({d.mode for d in running if d.status != "STOPPED"}),
                 realized_pnl=curve[-1] if curve else Decimal(0),
                 unrealized_pnl=(unrealized.get(strategy.id) or Decimal(0)).quantize(Decimal("0.00000001")),
                 trade_count=len(nets),
                 win_rate=Decimal(sum(net > 0 for net in nets)) / len(nets) * 100 if nets else None,
-                max_drawdown=fall, last_signal_time=max(signals, default=None), sparkline=curve[-40:],
+                max_drawdown=fall,
+                last_signal_time=max(signals, default=None),
+                sparkline=curve[-40:],
             )
         )
     return result
@@ -166,8 +183,12 @@ async def create_strategy(body: StrategyCreate, tenant: TenantDep, session: Sess
         if conversation.strategy_id:
             raise AppError("ALREADY_SAVED", "This conversation already has a strategy", 409)
     strategy = Strategy(
-        id=uuid4(), workspace_id=tenant.workspace_id, created_by=tenant.user.id,
-        name=body.name, description=body.description, status="DRAFT",
+        id=uuid4(),
+        workspace_id=tenant.workspace_id,
+        created_by=tenant.user.id,
+        name=body.name,
+        description=body.description,
+        status="DRAFT",
     )
     session.add(strategy)
     await session.flush()
@@ -183,7 +204,9 @@ async def read_strategy(strategy_id: UUID, tenant: TenantDep, session: SessionDe
 
 
 @router.patch("/{strategy_id}")
-async def update_strategy(strategy_id: UUID, body: StrategyUpdate, tenant: TenantDep, session: SessionDep) -> StrategyOut:
+async def update_strategy(
+    strategy_id: UUID, body: StrategyUpdate, tenant: TenantDep, session: SessionDep
+) -> StrategyOut:
     strategy = await get_strategy(session, tenant, strategy_id)
     if body.name is not None:
         strategy.name = body.name
@@ -215,20 +238,31 @@ async def restore_strategy(strategy_id: UUID, tenant: TenantDep, session: Sessio
 async def duplicate_strategy(strategy_id: UUID, tenant: TenantDep, session: SessionDep) -> StrategyOut:
     original = await get_strategy(session, tenant, strategy_id)
     version = await session.scalar(
-        select(StrategyVersion).where(StrategyVersion.strategy_id == original.id)
-        .order_by(StrategyVersion.version_number.desc()).limit(1)
+        select(StrategyVersion)
+        .where(StrategyVersion.strategy_id == original.id)
+        .order_by(StrategyVersion.version_number.desc())
+        .limit(1)
     )
     copy = Strategy(
-        id=uuid4(), workspace_id=tenant.workspace_id, created_by=tenant.user.id,
-        name=f"{original.name[:113]} (copy)", description=original.description, status="DRAFT",
+        id=uuid4(),
+        workspace_id=tenant.workspace_id,
+        created_by=tenant.user.id,
+        name=f"{original.name[:113]} (copy)",
+        description=original.description,
+        status="DRAFT",
     )
     session.add(copy)
     await session.flush()
     if version:
         await add_version(
-            session, tenant, copy, specification=version.specification, pine_script=version.pine_script,
+            session,
+            tenant,
+            copy,
+            specification=version.specification,
+            pine_script=version.pine_script,
             change_summary=f"Copied from {original.name}, version {version.version_number}",
-            provider=version.ai_provider, model=version.ai_model,
+            provider=version.ai_provider,
+            model=version.ai_model,
         )
     await session.commit()
     return (await _describe(session, [copy]))[0]
@@ -238,29 +272,39 @@ async def duplicate_strategy(strategy_id: UUID, tenant: TenantDep, session: Sess
 async def list_versions(strategy_id: UUID, tenant: TenantDep, session: SessionDep) -> list[VersionOut]:
     strategy = await get_strategy(session, tenant, strategy_id)
     versions = await session.scalars(
-        select(StrategyVersion).where(StrategyVersion.strategy_id == strategy.id)
+        select(StrategyVersion)
+        .where(StrategyVersion.strategy_id == strategy.id)
         .order_by(StrategyVersion.version_number.desc())
     )
     return [VersionOut.model_validate(version) for version in versions]
 
 
 @router.post("/{strategy_id}/versions", status_code=201)
-async def create_version(strategy_id: UUID, body: VersionCreate, tenant: TenantDep, session: SessionDep) -> VersionOut:
+async def create_version(
+    strategy_id: UUID, body: VersionCreate, tenant: TenantDep, session: SessionDep
+) -> VersionOut:
     """Save edited code, or restore an old version, as a new version."""
     strategy = await get_strategy(session, tenant, strategy_id, lock=True)
     parent = await get_version(session, tenant, body.parent_version_id)
     if parent.strategy_id != strategy.id:
         raise AppError("VERSION_MISMATCH", "That version belongs to another strategy", 409)
     version = await add_version(
-        session, tenant, strategy, specification=parent.specification, pine_script=body.pine_script or parent.pine_script,
-        change_summary=body.change_summary, parent_id=parent.id,
+        session,
+        tenant,
+        strategy,
+        specification=parent.specification,
+        pine_script=body.pine_script or parent.pine_script,
+        change_summary=body.change_summary,
+        parent_id=parent.id,
     )
     await session.commit()
     return VersionOut.model_validate(version)
 
 
 @router.post("/{strategy_id}/versions/{version_id}/confirm-compiled")
-async def confirm_version(strategy_id: UUID, version_id: UUID, tenant: TenantDep, session: SessionDep) -> VersionOut:
+async def confirm_version(
+    strategy_id: UUID, version_id: UUID, tenant: TenantDep, session: SessionDep
+) -> VersionOut:
     """The user states that this exact version compiled in TradingView."""
     version = await get_version(session, tenant, version_id)
     if version.strategy_id != strategy_id:

@@ -1,8 +1,8 @@
 import asyncio
 
-from alembic import context
 from sqlalchemy import Connection
 
+from alembic import context
 from app.database.models import Base
 from app.database.session import create_engine
 

@@ -56,7 +56,10 @@ export function ChatWorkspace() {
   const items = (conversationId && messages.data?.items) || [];
   const lastSpecification = items.findLast((message) => message.kind === "SPECIFICATION")?.id;
 
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [items.length, stream, pending]);
+  useEffect(() => {
+    // Newer browsers return a promise from scrollIntoView, and React would try to call it as a cleanup function.
+    void end.current?.scrollIntoView({ block: "end" });
+  }, [items.length, stream, pending]);
 
   const refresh = () => Promise.all(["conversations", "messages", "strategies"].map((key) => client.invalidateQueries({ queryKey: [key] })));
 

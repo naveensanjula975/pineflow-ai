@@ -68,14 +68,18 @@ class BinanceSpotQuotes:
             data = response.json()
             bid, ask = Decimal(data["bidPrice"]), Decimal(data["askPrice"])
         except (httpx.HTTPError, KeyError, ValueError, InvalidOperation) as error:
-            logger.warning("quote request failed", extra={"fields": {"symbol": symbol, "error": type(error).__name__}})
+            logger.warning(
+                "quote request failed", extra={"fields": {"symbol": symbol, "error": type(error).__name__}}
+            )
             return None
         if bid <= 0 or ask < bid:
             return None
         quote = Quote((bid + ask) / 2, requested_at)
         try:
             await self.redis.set(
-                key, json.dumps({"price": str(quote.price), "as_of": quote.as_of.isoformat()}), ex=CACHE_SECONDS
+                key,
+                json.dumps({"price": str(quote.price), "as_of": quote.as_of.isoformat()}),
+                ex=CACHE_SECONDS,
             )
         except RedisError:
             pass

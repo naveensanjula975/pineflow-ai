@@ -26,7 +26,10 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 
 def _scope(info: dict[Any, Any]) -> dict[str, str]:
-    return {"workspace_id": str(info.get("workspace_id", "")), "system": "on" if info.get("system") else "off"}
+    return {
+        "workspace_id": str(info.get("workspace_id", "")),
+        "system": "on" if info.get("system") else "off",
+    }
 
 
 @event.listens_for(Session, "after_begin")

@@ -33,7 +33,12 @@ async def list_brokers(_: TenantDep) -> list[BrokerOut]:
     """Only the internal simulator can execute orders. Planned adapters are listed as unavailable."""
     planned = "Planned. No adapter has been written, so it cannot be connected."
     return [
-        BrokerOut(provider="PineFlow paper simulator", environment="PAPER", available=True, note="Built in. No credentials needed."),
+        BrokerOut(
+            provider="PineFlow paper simulator",
+            environment="PAPER",
+            available=True,
+            note="Built in. No credentials needed.",
+        ),
         BrokerOut(provider="Binance Spot Testnet", environment="TESTNET", available=False, note=planned),
         BrokerOut(provider="Binance Spot", environment="LIVE", available=False, note=planned),
     ]
@@ -55,7 +60,9 @@ async def ready(session: SessionDep, redis: RedisDep) -> JSONResponse:
             select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "PENDING")
         )
         oldest = await session.scalar(
-            select(func.extract("epoch", func.now() - func.min(OutboxEvent.created_at))).where(OutboxEvent.status == "PENDING")
+            select(func.extract("epoch", func.now() - func.min(OutboxEvent.created_at))).where(
+                OutboxEvent.status == "PENDING"
+            )
         )
         checks["oldest_signal_seconds"] = round(float(oldest), 1) if oldest is not None else 0
     except Exception:
@@ -67,7 +74,9 @@ async def ready(session: SessionDep, redis: RedisDep) -> JSONResponse:
     except RedisError:
         checks["redis"] = "unavailable"  # Degraded, not down: signals are still stored.
     healthy = checks["database"] == "ok"
-    return JSONResponse({"status": "ok" if healthy else "unavailable", "checks": checks}, 200 if healthy else 503)
+    return JSONResponse(
+        {"status": "ok" if healthy else "unavailable", "checks": checks}, 200 if healthy else 503
+    )
 
 
 @router.websocket("/ws/dashboard")
@@ -113,5 +122,5 @@ async def dashboard_updates(socket: WebSocket) -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
     try:
         await socket.close()
-    except RuntimeError:
+    except (RuntimeError, WebSocketDisconnect):
         pass  # The client had already gone.

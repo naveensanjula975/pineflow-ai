@@ -63,8 +63,20 @@ async def create_paper_account(
     await session.flush()
     session.add_all(
         [
-            LedgerEntry(workspace_id=workspace_id, account_id=account.id, kind="DEPOSIT", amount=balance, balance_after=balance),
-            EquitySnapshot(workspace_id=workspace_id, account_id=account.id, cash_balance=balance, unrealized_pnl=Decimal(0), equity=balance),
+            LedgerEntry(
+                workspace_id=workspace_id,
+                account_id=account.id,
+                kind="DEPOSIT",
+                amount=balance,
+                balance_after=balance,
+            ),
+            EquitySnapshot(
+                workspace_id=workspace_id,
+                account_id=account.id,
+                cash_balance=balance,
+                unrealized_pnl=Decimal(0),
+                equity=balance,
+            ),
             RiskProfile(
                 workspace_id=workspace_id,
                 account_id=account.id,
@@ -85,7 +97,13 @@ async def create_paper_account(
 
 
 def audit(
-    session: AsyncSession, workspace_id: UUID, actor: UUID | None, action: str, target_type: str, target_id: object, **detail: object
+    session: AsyncSession,
+    workspace_id: UUID,
+    actor: UUID | None,
+    action: str,
+    target_type: str,
+    target_id: object,
+    **detail: object,
 ) -> None:
     session.add(
         AuditLog(

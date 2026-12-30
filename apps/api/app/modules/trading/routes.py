@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -112,7 +112,9 @@ class CloseRequest(BaseModel):
 Mode = Literal["PAPER", "TESTNET", "LIVE"]
 
 
-def _joined(model: type[Order] | type[Trade], tenant: Tenant, strategy_id: UUID | None, mode: Mode | None) -> Select:
+def _joined(
+    model: type[Order] | type[Trade], tenant: Tenant, strategy_id: UUID | None, mode: Mode | None
+) -> Select[Any, str, str]:
     query = (
         select(model, Strategy.name, StrategyDeployment.mode)
         .join(StrategyDeployment, StrategyDeployment.id == model.deployment_id)
@@ -145,7 +147,9 @@ async def create_account(body: AccountCreate, tenant: TenantDep, session: Sessio
 
 async def _own_account(session: AsyncSession, tenant: Tenant, account_id: UUID) -> TradingAccount:
     exists = await session.scalar(
-        select(TradingAccount.id).where(TradingAccount.id == account_id, TradingAccount.workspace_id == tenant.workspace_id)
+        select(TradingAccount.id).where(
+            TradingAccount.id == account_id, TradingAccount.workspace_id == tenant.workspace_id
+        )
     )
     if exists is None:
         raise not_found("Account")
@@ -153,10 +157,24 @@ async def _own_account(session: AsyncSession, tenant: Tenant, account_id: UUID) 
 
 
 @router.put("/accounts/{account_id}/costs", response_model=AccountOut)
-async def update_costs(account_id: UUID, body: AccountCosts, tenant: TenantDep, session: SessionDep) -> TradingAccount:
+async def update_costs(
+    account_id: UUID, body: AccountCosts, tenant: TenantDep, session: SessionDep
+) -> TradingAccount:
     account = await _own_account(session, tenant, account_id)
-    account.commission_bps, account.spread_bps, account.slippage_bps = body.commission_bps, body.spread_bps, body.slippage_bps
-    audit(session, tenant.workspace_id, tenant.user.id, "ACCOUNT_COSTS_CHANGED", "account", account.id, **body.model_dump(mode="json"))
+    account.commission_bps, account.spread_bps, account.slippage_bps = (
+        body.commission_bps,
+        body.spread_bps,
+        body.slippage_bps,
+    )
+    audit(
+        session,
+        tenant.workspace_id,
+        tenant.user.id,
+        "ACCOUNT_COSTS_CHANGED",
+        "account",
+        account.id,
+        **body.model_dump(mode="json"),
+    )
     await session.commit()
     return account
 
@@ -181,10 +199,15 @@ async def list_positions(
         state = PositionState(Direction(position.direction), position.quantity, position.entry_price)
         result.append(
             PositionOut(
-                **_fields(  # type: ignore[arg-type]
-                    PositionOut, position, strategy_id=strategy.id, strategy_name=strategy.name, mode=deployment.mode,
+                **_fields(
+                    PositionOut,
+                    position,
+                    strategy_id=strategy.id,
+                    strategy_name=strategy.name,
+                    mode=deployment.mode,
                     mark_source="MARKET" if deployment.simulation_model == "MARKET_PRICE" else "LAST_SIGNAL",
-                    unrealized_pnl=state.unrealized(position.mark_price), opened_at=position.created_at,
+                    unrealized_pnl=state.unrealized(position.mark_price),
+                    opened_at=position.created_at,
                 )
             )
         )
@@ -193,7 +216,12 @@ async def list_positions(
 
 @router.post("/positions/{position_id}/close", status_code=204)
 async def close(
-    position_id: UUID, confirmation: CloseRequest, request: Request, tenant: TenantDep, session: SessionDep, redis: RedisDep
+    position_id: UUID,
+    confirmation: CloseRequest,
+    request: Request,
+    tenant: TenantDep,
+    session: SessionDep,
+    redis: RedisDep,
 ) -> None:
     row = (
         await session.execute(
@@ -224,19 +252,27 @@ async def close(
 
 @router.get("/orders")
 async def list_orders(
-    tenant: TenantDep, session: SessionDep, page: PageParams,
-    strategy_id: UUID | None = None, mode: Mode | None = None, status: str | None = None,
+    tenant: TenantDep,
+    session: SessionDep,
+    page: PageParams,
+    strategy_id: UUID | None = None,
+    mode: Mode | None = None,
+    status: str | None = None,
 ) -> Page[OrderOut]:
     query = _joined(Order, tenant, strategy_id, mode)
     if status:
         query = query.where(Order.status == status)
     rows, total = await paginate(session, query.order_by(Order.created_at.desc()), page)
-    return Page(items=[OrderOut(**_fields(OrderOut, o, strategy_name=n, mode=m)) for o, n, m in rows], total=total)  # type: ignore[arg-type]
+    return Page(
+        items=[OrderOut(**_fields(OrderOut, o, strategy_name=n, mode=m)) for o, n, m in rows], total=total
+    )
 
 
 @router.post("/orders/{order_id}/cancel", status_code=204)
 async def cancel(order_id: UUID, tenant: TenantDep, session: SessionDep, redis: RedisDep) -> None:
-    order = await session.scalar(select(Order).where(Order.id == order_id, Order.workspace_id == tenant.workspace_id))
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.workspace_id == tenant.workspace_id)
+    )
     if order is None:
         raise not_found("Order")
     await lock_account(session, order.account_id)
@@ -249,9 +285,13 @@ async def cancel(order_id: UUID, tenant: TenantDep, session: SessionDep, redis: 
 
 @router.get("/trades")
 async def list_trades(
-    tenant: TenantDep, session: SessionDep, page: PageParams,
-    strategy_id: UUID | None = None, mode: Mode | None = None,
-    since: datetime | None = None, until: datetime | None = None,
+    tenant: TenantDep,
+    session: SessionDep,
+    page: PageParams,
+    strategy_id: UUID | None = None,
+    mode: Mode | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> Page[TradeOut]:
     query = _joined(Trade, tenant, strategy_id, mode)
     if since:
@@ -259,4 +299,6 @@ async def list_trades(
     if until:
         query = query.where(Trade.closed_at < until)
     rows, total = await paginate(session, query.order_by(Trade.closed_at.desc()), page)
-    return Page(items=[TradeOut(**_fields(TradeOut, t, strategy_name=n, mode=m)) for t, n, m in rows], total=total)  # type: ignore[arg-type]
+    return Page(
+        items=[TradeOut(**_fields(TradeOut, t, strategy_name=n, mode=m)) for t, n, m in rows], total=total
+    )

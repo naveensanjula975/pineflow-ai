@@ -31,7 +31,13 @@ PROMPT = (
     "EMA 9 and EMA 21 crossover with RSI above 50, long only above CPR, BINANCE:BTCUSDT, 15 minute chart, "
     "10% of equity, stop loss 2%, take profit 5%"
 )
-PRICES = [("ENTER_LONG", "90000"), ("EXIT_LONG", "92500"), ("ENTER_LONG", "92000"), ("EXIT_LONG", "91000"), ("ENTER_LONG", "91500")]
+PRICES = [
+    ("ENTER_LONG", "90000"),
+    ("EXIT_LONG", "92500"),
+    ("ENTER_LONG", "92000"),
+    ("EXIT_LONG", "91000"),
+    ("ENTER_LONG", "91500"),
+]
 
 
 async def main() -> None:
@@ -41,25 +47,50 @@ async def main() -> None:
     factory = create_session_factory(engine)
     async with factory() as session:
         tenant = await authenticate(session, issue_demo_token(EMAIL), None)
-        if await session.scalar(select(Strategy.id).where(Strategy.workspace_id == tenant.workspace_id).limit(1)):
+        if await session.scalar(
+            select(Strategy.id).where(Strategy.workspace_id == tenant.workspace_id).limit(1)
+        ):
             print(f"Already seeded. Sign in as {EMAIL}")
             return
         tenant.user.risk_disclosure_accepted_at = utcnow()
         spec = parse_specification(extract(PROMPT)).model_dump(mode="json")
         strategy = Strategy(
-            id=uuid4(), workspace_id=tenant.workspace_id, created_by=tenant.user.id,
-            name="Demo: EMA + RSI + CPR", description="Seeded demo data with invented prices.", status="GENERATED",
+            id=uuid4(),
+            workspace_id=tenant.workspace_id,
+            created_by=tenant.user.id,
+            name="Demo: EMA + RSI + CPR",
+            description="Seeded demo data with invented prices.",
+            status="GENERATED",
         )
         session.add(strategy)
         await session.flush()
         version = await add_version(
-            session, tenant, strategy, specification=spec, pine_script=render_pine(spec), change_summary="Demo version", provider="mock", model="seed",
+            session,
+            tenant,
+            strategy,
+            specification=spec,
+            pine_script=render_pine(spec),
+            change_summary="Demo version",
+            provider="mock",
+            model="seed",
         )
-        account = (await session.scalars(select(TradingAccount).where(TradingAccount.workspace_id == tenant.workspace_id))).one()
+        account = (
+            await session.scalars(
+                select(TradingAccount).where(TradingAccount.workspace_id == tenant.workspace_id)
+            )
+        ).one()
         deployment = StrategyDeployment(
-            id=uuid4(), workspace_id=tenant.workspace_id, strategy_id=strategy.id, strategy_version_id=version.id, account_id=account.id,
-            symbol="BINANCE:BTCUSDT", simulation_model="SIGNAL_PRICE", order_percent=Decimal(10),
-            stop_loss_pct=Decimal(2), take_profit_pct=Decimal(5), created_by=tenant.user.id,
+            id=uuid4(),
+            workspace_id=tenant.workspace_id,
+            strategy_id=strategy.id,
+            strategy_version_id=version.id,
+            account_id=account.id,
+            symbol="BINANCE:BTCUSDT",
+            simulation_model="SIGNAL_PRICE",
+            order_percent=Decimal(10),
+            stop_loss_pct=Decimal(2),
+            take_profit_pct=Decimal(5),
+            created_by=tenant.user.id,
         )
         session.add(deployment)
         await refresh_status(session, strategy)
@@ -68,9 +99,15 @@ async def main() -> None:
         start = utcnow() - timedelta(seconds=len(PRICES))
         for index, (action, price) in enumerate(PRICES):
             body = {
-                "schema_version": 1, "deployment_id": str(deployment.id), "strategy_version_id": str(version.id),
-                "event_id": f"demo-{index}", "symbol": deployment.symbol, "action": action, "signal_price": price,
-                "signal_time": (start + timedelta(seconds=index)).isoformat(), "reason": "DEMO",
+                "schema_version": 1,
+                "deployment_id": str(deployment.id),
+                "strategy_version_id": str(version.id),
+                "event_id": f"demo-{index}",
+                "symbol": deployment.symbol,
+                "action": action,
+                "signal_price": price,
+                "signal_time": (start + timedelta(seconds=index)).isoformat(),
+                "reason": "DEMO",
             }
             await ingest(session, deployment, json.dumps(body).encode(), "TEST")
     async with httpx.AsyncClient() as client:

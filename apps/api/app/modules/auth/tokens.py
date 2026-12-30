@@ -5,6 +5,7 @@ from functools import lru_cache
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import jwt
+from jwt.types import Options
 
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -44,7 +45,7 @@ def issue_demo_token(email: str) -> str:
 
 async def verify_token(token: str) -> Identity:
     settings = get_settings()
-    options = {"require": ["exp", "sub", "aud", "iss"]}
+    options: Options = {"require": ["exp", "sub", "aud", "iss"]}
     try:
         # The algorithm in the header only routes; each branch pins its own key, algorithm and issuer.
         if jwt.get_unverified_header(token).get("alg") == "HS256":

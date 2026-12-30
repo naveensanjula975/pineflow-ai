@@ -8,6 +8,7 @@ the regression library a reproducible source. Anything it cannot express raises
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from decimal import Decimal
 
 ALERT_HELPER = """// Builds the JSON that PineFlow AI reads through {{strategy.order.alert_message}}.
@@ -118,7 +119,8 @@ class _Renderer:
             "// ---------- Filters ----------\n" + "\n".join(self._filters()),
             ALERT_HELPER,
             "// ---------- Rules and orders ----------\n" + "\n".join(orders),
-            "// ---------- Plots ----------\n" + "\n".join(self.plots or ["plot(close, \"Close\", display = display.none)"]),
+            "// ---------- Plots ----------\n"
+            + "\n".join(self.plots or ['plot(close, "Close", display = display.none)']),
         ]
         return "\n\n".join(sections) + "\n"
 
@@ -154,16 +156,22 @@ strategy(
             'endDate = input.time(timestamp("2099-12-31T00:00:00+00:00"), "End date", group = "Date range")',
         ]
         if spec.get("session"):
-            lines.append(f'tradingSession = input.session({_string(spec["session"])}, "Trading session", group = "Session")')
+            lines.append(
+                f'tradingSession = input.session({_string(spec["session"])}, "Trading session", group = "Session")'
+            )
         for key, name, title in (
             ("stop_loss", "stopLoss", "Stop loss"),
             ("take_profit", "takeProfit", "Take profit"),
         ):
             rule = spec[key]
             if rule["type"] == "PERCENT":
-                lines.append(f'{name}Percent = input.float({_number(rule["value"])}, "{title} %", minval = 0.01, step = 0.1, group = "Risk")')
+                lines.append(
+                    f'{name}Percent = input.float({_number(rule["value"])}, "{title} %", minval = 0.01, step = 0.1, group = "Risk")'
+                )
             elif rule["type"] == "ATR":
-                lines.append(f'{name}Multiple = input.float({_number(rule["value"])}, "{title} ATR multiple", minval = 0.1, step = 0.1, group = "Risk")')
+                lines.append(
+                    f'{name}Multiple = input.float({_number(rule["value"])}, "{title} ATR multiple", minval = 0.1, step = 0.1, group = "Risk")'
+                )
         if "ATR" in (spec["stop_loss"]["type"], spec["take_profit"]["type"]):
             lines.append('riskAtrLength = input.int(14, "Risk ATR length", minval = 1, group = "Risk")')
         return lines
@@ -172,7 +180,9 @@ strategy(
         spec = self.spec
         lines = ["inDateRange = time >= startDate and time <= endDate"]
         if spec.get("session"):
-            lines.append(f'inSession = not na(time(timeframe.period, tradingSession, {_string(spec["timezone"])}))')
+            lines.append(
+                f"inSession = not na(time(timeframe.period, tradingSession, {_string(spec['timezone'])}))"
+            )
         else:
             lines.append("inSession = true")
         lines.append("canEnter = inDateRange and inSession and barstate.isconfirmed")
@@ -209,13 +219,15 @@ strategy(
             function = "input.int" if is_integer else "input.float"
             minimum = ", minval = 1" if is_integer else ", step = 0.1"
             title = f"{kind} {parameter.replace('_', ' ')}"
-            self.inputs.append(f'{p[parameter]} = {function}({value}, "{title}"{minimum}, group = "{kind} ({name})")')
+            self.inputs.append(
+                f'{p[parameter]} = {function}({value}, "{title}"{minimum}, group = "{kind} ({name})")'
+            )
 
         names = [variable] if kind not in OUTPUTS else [f"{variable}_{output}" for output in OUTPUTS[kind]]
-        for output, reference in zip(outputs_for(kind), names):
+        for output, reference in zip(outputs_for(kind), names, strict=True):
             self.references[(name, output)] = reference
 
-        single = {
+        single: dict[str, Callable[[], str]] = {
             "EMA": lambda: f"ta.ema(close, {p['length']})",
             "SMA": lambda: f"ta.sma(close, {p['length']})",
             "RSI": lambda: f"ta.rsi(close, {p['length']})",
@@ -240,18 +252,24 @@ strategy(
                 )
             self.calculations.append(f"{variable} = {expression}")
         elif kind == "MACD":
-            self.calculations.append(f"[{', '.join(names)}] = ta.macd(close, {p['fast']}, {p['slow']}, {p['signal']})")
+            self.calculations.append(
+                f"[{', '.join(names)}] = ta.macd(close, {p['fast']}, {p['slow']}, {p['signal']})"
+            )
         elif kind == "BOLLINGER":
             self.calculations.append(f"[{', '.join(names)}] = ta.bb(close, {p['length']}, {p['multiplier']})")
         elif kind == "SUPERTREND":
             self.calculations.append("// Supertrend direction is -1 in an uptrend and 1 in a downtrend.")
-            self.calculations.append(f"[{', '.join(names)}] = ta.supertrend({p['factor']}, {p['atr_length']})")
+            self.calculations.append(
+                f"[{', '.join(names)}] = ta.supertrend({p['factor']}, {p['atr_length']})"
+            )
         elif kind == "ADX":
             adx, plus, minus = names
             self.calculations.append(f"[{plus}, {minus}, {adx}] = ta.dmi({p['length']}, {p['smoothing']})")
         elif kind == "STOCHASTIC":
             k, d = names
-            self.calculations.append(f"{k} = ta.sma(ta.stoch(close, high, low, {p['length']}), {p['smooth_k']})")
+            self.calculations.append(
+                f"{k} = ta.sma(ta.stoch(close, high, low, {p['length']}), {p['smooth_k']})"
+            )
             self.calculations.append(f"{d} = ta.sma({k}, {p['smooth_d']})")
         elif kind == "FIBONACCI":
             self.calculations += [
@@ -271,11 +289,13 @@ strategy(
                 f"{top} = math.max({variable}_a, {variable}_b)",
             ]
         if kind in _OVERLAY:
-            for output, reference in zip(outputs_for(kind), names):
+            for output, reference in zip(outputs_for(kind), names, strict=True):
                 label = f"{kind} {name}" + ("" if output == "value" else f" {output}")
                 self.plots.append(f'plot({reference}, "{label}", color = {color})')
         elif kind == "SUPERTREND":
-            self.plots.append(f'plot({names[0]}, "Supertrend {name}", color = {names[1]} < 0 ? color.green : color.red)')
+            self.plots.append(
+                f'plot({names[0]}, "Supertrend {name}", color = {names[1]} < 0 ? color.green : color.red)'
+            )
 
     def _operand(self, operand: dict) -> str:
         kind = operand["kind"]
@@ -284,7 +304,7 @@ strategy(
         if kind == "PRICE":
             if operand.get("price") not in _PRICES:
                 raise UnsupportedSpecification("Price operands must be open, high, low or close")
-            return operand["price"]
+            return str(operand["price"])
         key = (operand.get("indicator_id"), operand.get("output") or "value")
         if key not in self.references:
             raise UnsupportedSpecification(f"Rule refers to unknown indicator output {key[0]}.{key[1]}")

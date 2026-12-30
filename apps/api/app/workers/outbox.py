@@ -3,7 +3,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from redis.asyncio import Redis
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import Select, and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -20,7 +20,14 @@ from app.database.models import (
 from app.database.session import system_session
 from app.modules.market_data.service import QuoteProvider
 from app.modules.trading.domain import OrderStatus
-from app.modules.trading.engine import TOPICS, append_status, execute_signal, lock_account, on_price, snapshot_equity
+from app.modules.trading.engine import (
+    TOPICS,
+    append_status,
+    execute_signal,
+    lock_account,
+    on_price,
+    snapshot_equity,
+)
 from app.modules.webhooks.domain import EventStatus
 
 logger = logging.getLogger(__name__)
@@ -28,7 +35,7 @@ MAX_ATTEMPTS = 6
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def _next_due():  # type: ignore[no-untyped-def]
+def _next_due() -> Select[OutboxEvent]:
     earlier = aliased(OutboxEvent)
     blocked = exists().where(
         earlier.ordering_key == OutboxEvent.ordering_key,
@@ -67,13 +74,17 @@ async def process_next(factory: SessionFactory, quotes: QuoteProvider, redis: Re
 
 
 async def _run_signal(session: AsyncSession, event_id: UUID, quotes: QuoteProvider) -> None:
-    event = (await session.scalars(select(WebhookEvent).where(WebhookEvent.id == event_id).with_for_update())).one()
+    event = (
+        await session.scalars(select(WebhookEvent).where(WebhookEvent.id == event_id).with_for_update())
+    ).one()
     if event.status != EventStatus.QUEUED.value:
         return  # Already handled; a redelivered outbox record must have no effect.
     deployment = await session.get_one(StrategyDeployment, event.deployment_id)
     append_status(event, EventStatus.PROCESSING)
     # The network call happens before execute_signal takes the account lock.
-    quote = await quotes.get_quote(deployment.symbol) if deployment.simulation_model == "MARKET_PRICE" else None
+    quote = (
+        await quotes.get_quote(deployment.symbol) if deployment.simulation_model == "MARKET_PRICE" else None
+    )
     outcome = await execute_signal(session, event, deployment, quote)
     append_status(event, outcome.status, outcome.detail)
     event.error_code, event.error_detail, event.completed_at = outcome.code, outcome.detail, utcnow()
@@ -97,7 +108,9 @@ async def _record_failure(factory: SessionFactory, item_id: UUID, error: Excepti
             event.error_detail = "The signal could not be processed. Check open positions."
             session.add(
                 Notification(
-                    workspace_id=item.workspace_id, kind="WEBHOOK_FAILED", severity="ERROR",
+                    workspace_id=item.workspace_id,
+                    kind="WEBHOOK_FAILED",
+                    severity="ERROR",
                     title="A signal could not be processed",
                     body=f"{event.action} on {event.symbol} failed after {item.attempts} attempts. Check open positions.",
                 )
@@ -115,8 +128,12 @@ async def drain(factory: SessionFactory, quotes: QuoteProvider, redis: Redis, li
 async def monitor_market(factory: SessionFactory, quotes: QuoteProvider, redis: Redis) -> int:
     """For market-price deployments: refresh marks, fire stops and targets, fill limit entries."""
     async with system_session(factory) as session:
-        has_position = exists().where(Position.deployment_id == StrategyDeployment.id, Position.status == "OPEN")
-        has_order = exists().where(Order.deployment_id == StrategyDeployment.id, Order.status == OrderStatus.OPEN.value)
+        has_position = exists().where(
+            Position.deployment_id == StrategyDeployment.id, Position.status == "OPEN"
+        )
+        has_order = exists().where(
+            Order.deployment_id == StrategyDeployment.id, Order.status == OrderStatus.OPEN.value
+        )
         rows = (
             await session.execute(
                 select(StrategyDeployment.id, StrategyDeployment.symbol).where(
@@ -144,10 +161,11 @@ async def monitor_market(factory: SessionFactory, quotes: QuoteProvider, redis: 
 async def snapshot_accounts(factory: SessionFactory) -> int:
     """Periodic equity points for accounts with open positions, so charts show unrealized moves."""
     async with system_session(factory) as session:
-        ids = list(await session.scalars(select(Position.account_id).where(Position.status == "OPEN").distinct()))
+        ids = list(
+            await session.scalars(select(Position.account_id).where(Position.status == "OPEN").distinct())
+        )
     for account_id in ids:
         async with system_session(factory) as session:
             await snapshot_equity(session, await lock_account(session, account_id))
             await session.commit()
     return len(ids)
-

@@ -15,7 +15,15 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
-from app.database.models import EquitySnapshot, Position, Strategy, StrategyDeployment, Trade, TradingAccount, utcnow
+from app.database.models import (
+    EquitySnapshot,
+    Position,
+    Strategy,
+    StrategyDeployment,
+    Trade,
+    TradingAccount,
+    utcnow,
+)
 from app.modules.analytics.domain import drawdown_series, max_drawdown, trade_stats
 from app.modules.auth.dependencies import SessionDep, Tenant, TenantDep
 from app.modules.trading.engine import position_state
@@ -33,7 +41,13 @@ class Filters:
         since: datetime | None = None,
         until: datetime | None = None,
     ) -> None:
-        self.mode, self.account_id, self.strategy_id, self.since, self.until = mode, account_id, strategy_id, since, until
+        self.mode, self.account_id, self.strategy_id, self.since, self.until = (
+            mode,
+            account_id,
+            strategy_id,
+            since,
+            until,
+        )
 
 
 FilterDep = Annotated[Filters, Depends()]
@@ -100,8 +114,12 @@ async def _accounts(session: SessionDep, tenant: Tenant, filters: Filters) -> li
     return accounts
 
 
-async def _trades(session: SessionDep, tenant: Tenant, filters: Filters, accounts: list[TradingAccount]) -> list[Trade]:
-    query = select(Trade).where(Trade.workspace_id == tenant.workspace_id, Trade.account_id.in_([a.id for a in accounts]))
+async def _trades(
+    session: SessionDep, tenant: Tenant, filters: Filters, accounts: list[TradingAccount]
+) -> list[Trade]:
+    query = select(Trade).where(
+        Trade.workspace_id == tenant.workspace_id, Trade.account_id.in_([a.id for a in accounts])
+    )
     if filters.strategy_id:
         query = query.join(StrategyDeployment, StrategyDeployment.id == Trade.deployment_id).where(
             StrategyDeployment.strategy_id == filters.strategy_id
@@ -113,7 +131,9 @@ async def _trades(session: SessionDep, tenant: Tenant, filters: Filters, account
     return list(await session.scalars(query.order_by(Trade.closed_at)))
 
 
-async def _equity_curve(session: SessionDep, filters: Filters, accounts: list[TradingAccount]) -> list[EquityPoint]:
+async def _equity_curve(
+    session: SessionDep, filters: Filters, accounts: list[TradingAccount]
+) -> list[EquityPoint]:
     """Sum the latest known equity of every account at each snapshot time."""
     ids = [account.id for account in accounts]
     query = select(EquitySnapshot).where(EquitySnapshot.account_id.in_(ids))
@@ -147,10 +167,10 @@ async def overview(filters: FilterDep, tenant: TenantDep, session: SessionDep) -
     query = select(Position).where(
         Position.workspace_id == tenant.workspace_id, Position.account_id.in_(ids), Position.status == "OPEN"
     )
-    active = (
-        select(func.count(func.distinct(StrategyDeployment.strategy_id)))
-        .where(StrategyDeployment.workspace_id == tenant.workspace_id, StrategyDeployment.status == "ACTIVE",
-               StrategyDeployment.account_id.in_(ids))
+    active = select(func.count(func.distinct(StrategyDeployment.strategy_id))).where(
+        StrategyDeployment.workspace_id == tenant.workspace_id,
+        StrategyDeployment.status == "ACTIVE",
+        StrategyDeployment.account_id.in_(ids),
     )
     if filters.strategy_id:
         query = query.join(StrategyDeployment, StrategyDeployment.id == Position.deployment_id).where(
@@ -174,11 +194,20 @@ async def overview(filters: FilterDep, tenant: TenantDep, session: SessionDep) -
         drawdown = max_drawdown(curve if filters.until else [*curve, equity])
     return Overview(
         currency=accounts[0].currency if accounts else "USDT",
-        equity=equity, available=available, total_return_pct=total_return, max_drawdown_pct=drawdown,
-        realized_pnl=stats["net_pnl"], unrealized_pnl=unrealized, win_rate=stats["win_rate"],
-        profit_factor=stats["profit_factor"], average_trade=stats["average_trade"], total_trades=stats["total_trades"],
-        winning_trades=stats["winning_trades"], losing_trades=stats["losing_trades"],
-        active_strategies=await session.scalar(active) or 0, open_positions=len(states),
+        equity=equity,
+        available=available,
+        total_return_pct=total_return,
+        max_drawdown_pct=drawdown,
+        realized_pnl=stats["net_pnl"],
+        unrealized_pnl=unrealized,
+        win_rate=stats["win_rate"],
+        profit_factor=stats["profit_factor"],
+        average_trade=stats["average_trade"],
+        total_trades=stats["total_trades"],
+        winning_trades=stats["winning_trades"],
+        losing_trades=stats["losing_trades"],
+        active_strategies=await session.scalar(active) or 0,
+        open_positions=len(states),
     )
 
 
@@ -191,7 +220,9 @@ async def equity(filters: FilterDep, tenant: TenantDep, session: SessionDep) -> 
 async def drawdown(filters: FilterDep, tenant: TenantDep, session: SessionDep) -> list[DrawdownPoint]:
     points = await _equity_curve(session, filters, await _accounts(session, tenant, filters))
     falls = drawdown_series([point.equity for point in points])
-    return [DrawdownPoint(time=point.time, drawdown_pct=fall) for point, fall in zip(points, falls, strict=True)]
+    return [
+        DrawdownPoint(time=point.time, drawdown_pct=fall) for point, fall in zip(points, falls, strict=True)
+    ]
 
 
 @router.get("/pnl")
@@ -204,7 +235,9 @@ async def pnl(filters: FilterDep, tenant: TenantDep, session: SessionDep) -> lis
     if not days:
         return []
     result, cumulative, day = [], ZERO, min(days)
-    last = max(max(days), min((filters.until or utcnow()).astimezone(zone).date(), utcnow().astimezone(zone).date()))
+    last = max(
+        max(days), min((filters.until or utcnow()).astimezone(zone).date(), utcnow().astimezone(zone).date())
+    )
     while day <= last:
         value = days.get(day, ZERO)
         cumulative += value
@@ -232,8 +265,12 @@ async def strategies(filters: FilterDep, tenant: TenantDep, session: SessionDep)
         stats = trade_stats(values)
         result.append(
             StrategyPerformance(
-                strategy_id=strategy_id, name=name, net_pnl=stats["net_pnl"], total_trades=stats["total_trades"],
-                win_rate=stats["win_rate"], profit_factor=stats["profit_factor"],
+                strategy_id=strategy_id,
+                name=name,
+                net_pnl=stats["net_pnl"],
+                total_trades=stats["total_trades"],
+                win_rate=stats["win_rate"],
+                profit_factor=stats["profit_factor"],
             )
         )
     return sorted(result, key=lambda item: item.net_pnl, reverse=True)
@@ -245,9 +282,13 @@ async def exposure(filters: FilterDep, tenant: TenantDep, session: SessionDep) -
     totals: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for position in await session.scalars(
         select(Position).where(
-            Position.workspace_id == tenant.workspace_id, Position.status == "OPEN",
+            Position.workspace_id == tenant.workspace_id,
+            Position.status == "OPEN",
             Position.account_id.in_([account.id for account in accounts]),
         )
     ):
         totals[position.symbol] += position_state(position).margin
-    return [Exposure(symbol=symbol, notional=value) for symbol, value in sorted(totals.items(), key=lambda i: -i[1])]
+    return [
+        Exposure(symbol=symbol, notional=value)
+        for symbol, value in sorted(totals.items(), key=lambda i: -i[1])
+    ]

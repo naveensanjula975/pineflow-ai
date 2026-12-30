@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, BackgroundTasks, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
-from sqlalchemy import or_, select
+from sqlalchemy import Select, or_, select
 
 from app.core.config import get_settings
 from app.core.errors import AppError, not_found
@@ -98,7 +98,12 @@ async def _after_ingest(redis: Redis, workspace_id: UUID, queued: bool) -> None:
 
 @router.post("/deployments/{deployment_id}/test-signal", status_code=202)
 async def send_test_signal(
-    deployment_id: UUID, body: TestSignal, tenant: TenantDep, session: SessionDep, redis: RedisDep, background: BackgroundTasks
+    deployment_id: UUID,
+    body: TestSignal,
+    tenant: TenantDep,
+    session: SessionDep,
+    redis: RedisDep,
+    background: BackgroundTasks,
 ) -> ReceiptResponse:
     """Send a signal through the same intake path as TradingView, marked as TEST."""
     deployment = await session.scalar(
@@ -126,7 +131,7 @@ async def send_test_signal(
     return ReceiptResponse(status=receipt.status, event_id=receipt.event_id, error_code=receipt.error_code)
 
 
-def _events_query(tenant: Tenant):  # type: ignore[no-untyped-def]
+def _events_query(tenant: Tenant) -> Select[WebhookEvent, str, int]:
     return (
         select(WebhookEvent, Strategy.name, StrategyVersion.version_number)
         .join(StrategyDeployment, StrategyDeployment.id == WebhookEvent.deployment_id)
@@ -184,4 +189,6 @@ async def get_event(event_id: UUID, tenant: TenantDep, session: SessionDep) -> E
         select(Order.id).where(Order.webhook_event_id == event_id, Order.workspace_id == tenant.workspace_id)
     )
     event = row[0]
-    return EventDetail(**_summary(*row), payload=event.payload, timeline=event.timeline, order_ids=list(orders))
+    return EventDetail(
+        **_summary(*row), payload=event.payload, timeline=event.timeline, order_ids=list(orders)
+    )

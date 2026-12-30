@@ -12,7 +12,9 @@ from app.modules.auth.dependencies import Tenant
 from app.modules.workspaces.service import audit
 
 
-async def get_strategy(session: AsyncSession, tenant: Tenant, strategy_id: UUID, *, lock: bool = False) -> Strategy:
+async def get_strategy(
+    session: AsyncSession, tenant: Tenant, strategy_id: UUID, *, lock: bool = False
+) -> Strategy:
     query = select(Strategy).where(Strategy.id == strategy_id, Strategy.workspace_id == tenant.workspace_id)
     strategy = await session.scalar(query.with_for_update() if lock else query)
     if strategy is None:
@@ -22,7 +24,9 @@ async def get_strategy(session: AsyncSession, tenant: Tenant, strategy_id: UUID,
 
 async def get_version(session: AsyncSession, tenant: Tenant, version_id: UUID) -> StrategyVersion:
     version = await session.scalar(
-        select(StrategyVersion).where(StrategyVersion.id == version_id, StrategyVersion.workspace_id == tenant.workspace_id)
+        select(StrategyVersion).where(
+            StrategyVersion.id == version_id, StrategyVersion.workspace_id == tenant.workspace_id
+        )
     )
     if version is None:
         raise not_found("Strategy version")
@@ -78,8 +82,11 @@ async def add_version(
             workspace_id=tenant.workspace_id,
             kind="STRATEGY_GENERATED" if valid else "VALIDATION_FAILED",
             severity="INFO" if valid else "WARNING",
-            title=f"{strategy.name}: version {version.version_number} " + ("saved" if valid else "failed static checks"),
-            body="Compile it in TradingView to confirm it works." if valid else "Open the version to see what failed.",
+            title=f"{strategy.name}: version {version.version_number} "
+            + ("saved" if valid else "failed static checks"),
+            body="Compile it in TradingView to confirm it works."
+            if valid
+            else "Open the version to see what failed.",
         )
     )
     await session.flush()
@@ -94,23 +101,32 @@ async def confirm_compiled(session: AsyncSession, tenant: Tenant, version: Strat
         strategy = await get_strategy(session, tenant, version.strategy_id, lock=True)
         if strategy.status in ("GENERATED", "VALIDATION_REQUIRED", "ERROR"):
             strategy.status = "READY"
-        audit(session, tenant.workspace_id, tenant.user.id, "VERSION_CONFIRMED_COMPILED", "strategy_version", version.id)
+        audit(
+            session,
+            tenant.workspace_id,
+            tenant.user.id,
+            "VERSION_CONFIRMED_COMPILED",
+            "strategy_version",
+            version.id,
+        )
 
 
 async def refresh_status(session: AsyncSession, strategy: Strategy) -> None:
     """Derive ACTIVE, PAUSED or READY from the strategy's deployments."""
     await session.flush()
     statuses = set(
-        await session.scalars(select(StrategyDeployment.status).where(StrategyDeployment.strategy_id == strategy.id))
+        await session.scalars(
+            select(StrategyDeployment.status).where(StrategyDeployment.strategy_id == strategy.id)
+        )
     )
     strategy.status = "ACTIVE" if "ACTIVE" in statuses else "PAUSED" if "PAUSED" in statuses else "READY"
 
 
 async def archive(session: AsyncSession, tenant: Tenant, strategy: Strategy) -> None:
     running = await session.scalar(
-        select(func.count()).select_from(StrategyDeployment).where(
-            StrategyDeployment.strategy_id == strategy.id, StrategyDeployment.status != "STOPPED"
-        )
+        select(func.count())
+        .select_from(StrategyDeployment)
+        .where(StrategyDeployment.strategy_id == strategy.id, StrategyDeployment.status != "STOPPED")
     )
     if running:
         raise AppError("DEPLOYMENT_RUNNING", "Stop this strategy's deployments before archiving it", 409)

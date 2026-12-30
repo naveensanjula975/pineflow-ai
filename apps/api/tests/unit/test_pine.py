@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from app.modules.ai.mock_extractor import extract
-from app.modules.ai.pine_renderer import PARAMETERS, UnsupportedSpecification, outputs_for, pine_timeframe, render_pine
+from app.modules.ai.pine_renderer import (
+    PARAMETERS,
+    UnsupportedSpecification,
+    outputs_for,
+    pine_timeframe,
+    render_pine,
+)
 from app.modules.ai.pine_validator import mask_literals, passed, validate_pine
 
 EXAMPLE = (
@@ -154,7 +160,11 @@ def test_a_minimal_script_is_clean():
         ("ta.crossover", "crossover", "REMOVED_SYNTAX"),
         ("ta.sma", "ta.smoothed", "UNKNOWN_FUNCTION"),
         ("ta.sma(close, 5))", "ta.sma(close, 5)", "UNBALANCED_BRACKETS"),
-        ("close < open", 'close < request.security("X", "D", close, lookahead = barmerge.lookahead_on)', "LOOKAHEAD_BIAS"),
+        (
+            "close < open",
+            'close < request.security("X", "D", close, lookahead = barmerge.lookahead_on)',
+            "LOOKAHEAD_BIAS",
+        ),
         ("close < open", 'close < request.security("X", "D", close)', "POSSIBLE_REPAINT"),
         ("close < open", "close[-1] < open", "NEGATIVE_OFFSET"),
         ('strategy.long, alert_message = "x"', "strategy.long", "MISSING_ALERT_MESSAGE"),
@@ -169,7 +179,7 @@ def test_each_problem_is_reported(before, after, code):
 
 
 def test_comments_and_strings_are_not_treated_as_code():
-    assert codes(VALID + "// study( and sma(\nx = \"security( [-1]\"\n") == set()
+    assert codes(VALID + '// study( and sma(\nx = "security( [-1]"\n') == set()
 
 
 def test_regression_library_stays_clean():

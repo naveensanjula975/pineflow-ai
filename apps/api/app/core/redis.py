@@ -14,7 +14,9 @@ logger = logging.getLogger(__name__)
 
 
 def create_redis() -> Redis:
-    return Redis.from_url(get_settings().redis_url, decode_responses=True, socket_timeout=2, socket_connect_timeout=2)
+    return Redis.from_url(
+        get_settings().redis_url, decode_responses=True, socket_timeout=2, socket_connect_timeout=2
+    )
 
 
 async def enforce_rate_limit(redis: Redis, scope: str, identity: str, limit: int, window: int = 60) -> None:
@@ -22,7 +24,9 @@ async def enforce_rate_limit(redis: Redis, scope: str, identity: str, limit: int
     key = f"rate:{scope}:{identity}:{int(time.time()) // window}"
     try:
         async with redis.pipeline(transaction=True) as pipeline:
-            count, _ = await pipeline.incr(key).expire(key, window).execute()
+            pipeline.incr(key)
+            pipeline.expire(key, window)
+            count, _ = await pipeline.execute()
     except RedisError:
         logger.warning("rate limiter unavailable", extra={"fields": {"scope": scope}})
         return
